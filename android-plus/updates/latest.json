@@ -1,10 +1,10 @@
 {
   "package": "com.minaflix.updatable",
-  "versionCode": 120,
-  "versionName": "1.2.0",
-  "size": 9983703,
-  "sha256": "d005871fc4b38e018832a4ebce29c21f8b5838ef575982f0c80899bc3948f94e",
+  "versionCode": 130,
+  "versionName": "1.3.0",
+  "size": 10004183,
+  "sha256": "7e9ec1d343d86094884ba1475078e67c25c845b28cdf91f68cac2d6c24e2f102",
   "certSha256": "dc7d3f8090934bb189e785f7c224152da804bded0571bac3dfeecae54fe2e8f4",
-  "notes": "افتح الفيلم بلمسة على الغلاف من البحث أو قوائمك. اختار تطبيق Netflix أو تبويب في Plus وجرّب صورة في صورة. زر + للحفظ.",
-  "signature": "TZP9v9Jex7kck9L2S3Je+brLieo3mqYNwdiieHnMPOWfwaPOaEL5tzWzpKcSrlGuXpv0P5bLw7uJ3YfmJo3LaV2JluQA+bwosf3VXZNQBbcYvLdQXzgPuvLX4jNbspayj+zyhoeUYOUAMEc+TZxMz6ZhvFN98sYxd+p+tq+QryTf2WEJiSxqZbD354EUi/jY4cw9gYoc5okI3BAm3+uM3Ahnn1p0hu8HKFix2eqsGN3qjdGnOHQX4B2wMPjsati9M/CBEZR3B5gM4eoXx9mYD43+IwU1O8Tj2bhK97/kJ/hcYcVlKU2bWZOMNI8R0iimq5sliTrLLN3z3jsbOwiXrsAF9/2NsmUpjmSjY//T7UiFDdIu+jH5NYprjiVGs66g7t5wMOTam/VUSapMuDXphtI/6mUcIT1PCVmSxaQgOkLWtcYdxo7O4FrYHBWIz0TfSqgvaLPzHgiZenlfmMV5oPKFf0P4lEVU5pPgo8tZUX8XoD97Tv4KYFDuHLdED8P9"
+  "notes": "صفحة الفيلم داخل Plus من غير تحويل تلقائي، ومشغّل أوفلاين لملفاتك الشخصية. تنزيلات الاشتراك تفضل في تطبيق Netflix.",
+  "signature": "EtauhDawmt3tmLRIP7CtqZ+5+vacjwWNslqGeJ19XE8Vzz3Av3xCqVkD0OlTtW7htENpevcPG8uRXVmDj7HkI49R4so/fLfUz5hMyVK/BsQqCzJp/wP3Ho0j3lNZ4trkOIpAzNS+2/T0b6fq9jygTkpnEYCtApFqfFlZWAMdf70Y7fePncviqeVUZnm7YcvZqyzIkLIMZVsdA0jcijNM7tYthd7+q56huuP0VNFbSN1MgVYGZDadKw4h0W7Uk8MD3mC99z1AcqGAt7kACuhO9zZF0KitwXbJfq1nV6NVFfiXNHZv58ENlQ37/8RWCqb77UdzI9c+DnIFLYPtL/DzX7MS3XuUWrLGtlj0KDYWSXoxnOgF1fWG76fnOpzGgASih9OVi/V94zd4xnjlWvAoZ1r1p4Y4wXc/MC4eyFa+QXu/pLr2SltQyqtESq2jMKoQ8afV6H7XFKRaz/cLCAopYhSal+SDbgb3Ey41Awrt6GuFYuHxEDC2PqK0PJ5EQo4S"
 }

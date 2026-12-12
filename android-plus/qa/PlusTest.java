@@ -45,10 +45,13 @@ public class PlusTest{
             assertTrue(new Watchlists(a).seen("81307099"));
             ui.click("لسه ما شفتهاش",false);assertNull(ui.find("إزالة 81307099",false));
             ui.click("عرض الكل",false);assertNotNull(ui.find("إزالة 81307099",false));
-            ui.click("افتح 81098494 في Netflix",false);
+            ui.click("افتح 81098494 في Plus",false);
+            assertNull(Shadows.shadowOf(a).getNextStartedActivity());
+            ui.click("مشاهدة على Netflix",false);
             Intent route=Shadows.shadowOf(a).getNextStartedActivity();
             assertEquals("com.netflix.mediaclient",route.getPackage());
             assertEquals("https://www.netflix.com/watch/81098494",route.getDataString());
+            ui.click("رجوع من الفيلم",false);
             c.recreate();
             UiCheck again=new UiCheck(c.get());
             assertNotNull(again.find("إلغاء المشاهدة 81307099",false));

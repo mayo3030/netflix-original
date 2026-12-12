@@ -59,9 +59,15 @@ public final class PlaybackTest {
         ui.tick();
     }
 
+    private static void useDirectMode(MainActivity a){
+        a.getSharedPreferences("local_plus",Context.MODE_PRIVATE).edit().putBoolean("same_page",false).apply();
+        UiCheck ui=new UiCheck(a);
+        ui.click("قوائمي",true);
+    }
+
     @Test public void heroAndGridArePlayableButPlusOnlySaves()throws Exception{
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
-            MainActivity a=c.get();
+            MainActivity a=c.get();useDirectMode(a);
             UiCheck ui=new UiCheck(a);
             tap(ui,"تشغيل");
             expectOne(a,WATCH+"81307099",true);
@@ -78,7 +84,7 @@ public final class PlaybackTest {
     }
     @Test public void movieAndSeriesSearchHandleTouchesWithoutSavingOrLosingSearch()throws Exception{
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
-            MainActivity a=c.get();
+            MainActivity a=c.get();useDirectMode(a);
             UiCheck ui=new UiCheck(a);
             ui.click("أضف فيلم",false);
             ui.edit().setText("العودة إلى العمل");ui.tick();
@@ -98,7 +104,7 @@ public final class PlaybackTest {
     }
     @Test public void openingPastedEpisodeRequestsOnlyItsNetflixId(){
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
-            MainActivity a=c.get();UiCheck ui=new UiCheck(a);
+            MainActivity a=c.get();useDirectMode(a);UiCheck ui=new UiCheck(a);
             ui.click("أضف فيلم",false);
             ui.edit().setText("https://www.netflix.com/watch/99999999?trk=x#v");ui.tick();
             assertNull(Shadows.shadowOf(a).getNextStartedActivity());

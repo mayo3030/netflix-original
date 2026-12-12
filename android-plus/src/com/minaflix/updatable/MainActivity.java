@@ -14,7 +14,7 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public final class MainActivity extends Kit {
+public final class MainActivity extends Kit implements VideoImport.Listener {
     private static final int ACCENT=0xffe61940, CARD=0xff171721, GREEN=0xff64ddac, CREATE_ZIP=2201;
     private static final String STORE="https://play.google.com/store/apps/details?id="+Routes.APP;
     private static final AtomicBoolean writing=new AtomicBoolean();
@@ -27,7 +27,18 @@ public final class MainActivity extends Kit {
     private boolean selecting,unseenOnly;
     private String query="";
     private SharedPreferences prefs;
-    private LinearLayout root,bar,body;
+    private static final int PICK_VIDEO=2202;
+    private static final int SHELF=3;
+    private LinearLayout root,bar,body,wide;
+    private String detailId,pickingId;
+    private LinearLayout detail,detailHead,importBox;
+    private FrameLayout media;
+    private ScrollView below;
+    private LocalPlayer player;
+    private boolean expanded;
+    private TextView importLabel;
+    private ProgressBar importProgress;
+    private boolean samePage(){return prefs.getBoolean("same_page",true);}
     private FrameLayout stage;
     private ScrollView scroll;
     private int tab;
@@ -73,7 +84,7 @@ public final class MainActivity extends Kit {
             });
         }
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout wide=col();add(root,wide,screen()>600?546:W,W);
+        wide=col();add(root,wide,screen()>600?546:W,W);
         stage=add(wide,frame(),W,0,1);
         add(wide,new View(this),W,1).setBackgroundColor(0xff252530);
         bar=add(wide,row(),W,66);bar.setBackgroundColor(0xff101018);
@@ -82,10 +93,28 @@ public final class MainActivity extends Kit {
         installed=PackageArchive.version(this);
         render();
         if(state==null)receive(getIntent());
+        else{
+            pickingId=state.getString("pending_document");
+            String selected=state.getString("detail");
+            if(selected!=null&&selected.matches("[0-9]{6,11}")){
+                showMovie(selected,false);
+                if(state.getBoolean("expanded")&&player!=null)togglePlayer();
+            }
+        }
     }
     @Override protected void onResume(){
         super.onResume();
+        VideoImport.attach(this);
         String v=PackageArchive.version(this);
+        if(detail!=null){
+            installed=v;
+            if(VideoImport.current!=null&&VideoImport.current.id.equals(detailId)){
+                if(VideoImport.current.finished&&VideoImport.current.success&&player==null)showMovie(detailId,false);
+                else if(player==null)refreshImport();
+            }
+            return;
+        }
+        if(tab==SHELF){keepPosition();return;}
         int top=scroll==null?0:scroll.getScrollY();
         if(!Objects.equals(v,installed)||tab==1||tab==2){
             installed=v;render();
@@ -97,13 +126,15 @@ public final class MainActivity extends Kit {
         if("status".equals(key)&&tab==2&&!isDestroyed()&&!writing.get())render();
     };
     @Override protected void onDestroy(){
+        VideoImport.detach(this);releasePlayer();
         prefs.unregisterOnSharedPreferenceChangeListener(noteChanged);
         timer.removeCallbacks(pulse);super.onDestroy();
     }
-    @Override protected void onPause(){timer.removeCallbacks(pulse);super.onPause();}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putBoolean("selecting",selecting);b.putString("query",query);b.putBoolean("unseen",unseenOnly);}
+    @Override protected void onPause(){VideoImport.detach(this);if(player!=null)player.pause();timer.removeCallbacks(pulse);super.onPause();}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putBoolean("selecting",selecting);b.putString("query",query);b.putBoolean("unseen",unseenOnly);
+        b.putString("pending_document",pickingId);b.putString("detail",detailId);b.putBoolean("expanded",expanded);}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);receive(i);}
-    @Override public void onBackPressed(){if(selecting){finishSearch();}else if(tab!=0){tab=0;render();}else super.onBackPressed();}
+    @Override public void onBackPressed(){if(expanded){togglePlayer();}else if(detail!=null){leaveMovie();}else if(selecting){finishSearch();}else if(tab!=0){tab=0;render();}else super.onBackPressed();}
     private void receive(Intent i){
         if(i==null||!Intent.ACTION_SEND.equals(i.getAction()))return;
         CharSequence content;
@@ -115,11 +146,11 @@ public final class MainActivity extends Kit {
         else toast("شارك رابط فيلم أو مسلسل من Netflix.");
     }
     private void render(){
-        timer.removeCallbacks(pulse);bar.removeAllViews();stage.removeAllViews();
+        closeMovie();timer.removeCallbacks(pulse);bar.removeAllViews();stage.removeAllViews();
         clock=null;live=false;
-        String[] labels={"قوائمي","مؤقت النوم","التطبيق"};
-        String[] icons={"save","clock","archive"};
-        for(int i=0;i<labels.length;i++){
+        String[] labels={"قوائمي","مؤقت النوم","التطبيق","أوفلاين"};
+        String[] icons={"save","clock","archive","offline"};
+        for(int i:new int[]{0,SHELF,1,2}){
             final int n=i;
             boolean selected=i==tab;
             int color=selected?0xffff4867:MUTED;
@@ -147,6 +178,7 @@ public final class MainActivity extends Kit {
         if(!selecting){adapter=null;pickerCount=null;}
         if(tab==1)watch();
         else if(tab==0){if(selecting)picker();else library();}
+        else if(tab==SHELF)offlineShelf();
         else archive();
     }
     private TextView copy(String msg){
@@ -155,7 +187,7 @@ public final class MainActivity extends Kit {
     }
     private void about(){
         new AlertDialog.Builder(this).setTitle("MinaFlix Plus")
-            .setMessage("إضافة شخصية مستقلة. المشاهدة وتنزيل الأفلام في Netflix. كل القوائم على جهازك. التطبيق ما بيطلبش كلمة السر وما بيقرأش الإشعارات. مؤقت النوم يرسل أمر إيقاف مؤقت للوسائط النشطة، حتى لو كانت في تطبيق تاني.")
+            .setMessage("ملفاتك بتشتغل في Plus. مشاهدة وتنزيل أفلام الاشتراك في Netflix. كل القوائم على جهازك. التطبيق ما بيطلبش كلمة السر وما بيقرأش الإشعارات. مؤقت النوم يرسل أمر إيقاف مؤقت للوسائط النشطة، حتى لو كانت في تطبيق تاني.")
             .setPositiveButton("تمام",null).show();
     }
     private void rowAction(String title,String hint,String icon,Runnable r){
@@ -260,12 +292,13 @@ public final class MainActivity extends Kit {
         add(body,copy("هنراجع آخر إصدار موقّع على GitHub. قوائمك بتفضل على الجهاز بعد التحديث."),W,H);
         gap(body,18);line();gap(body,22);
         add(body,text("فتح الأفلام",21,WHITE,true),W,H);gap(body,13);
-        boolean browser=preferTab();
+        int chosen=samePage()?0:(preferTab()?2:1);
         LinearLayout modes=row();
-        add(modes,modeButton("تطبيق Netflix","play",false,browser),0,48,1);gap(modes,8);
-        add(modes,modeButton("تبويب في Plus","arrow",true,browser),0,48,1);
+        add(modes,modeButton("داخل Plus",0,chosen),0,48,1);gap(modes,6);
+        add(modes,modeButton("تطبيق Netflix",1,chosen),0,48,1);gap(modes,6);
+        add(modes,modeButton("تبويب في Plus",2,chosen),0,48,1);
         add(body,modes,W,H);gap(body,10);
-        add(body,copy(browser?"هنفتح موقع Netflix في تبويب لو المتصفح بيدعمه. ممكن Netflix يطلب منك فتح التطبيق عشان تشاهد.":"اضغط على الغلاف للتشغيل في Netflix. لو فتح على الرئيسية، اضغط مطوّلًا على الغلاف واختار صفحة الفيلم."),W,H);
+        add(body,copy(chosen==0?"الغلاف بيفتح صفحة الفيلم هنا. ملفاتك بتشتغل داخل Plus. المشاهدة من اشتراكك بتفتح Netflix لما تختارها.":chosen==2?"هنفتح موقع Netflix في تبويب لو المتصفح بيدعمه. ممكن Netflix يطلب فتح التطبيق.":"اضغط على الغلاف للتشغيل في Netflix. اضغط مطولًا لفتح صفحة Plus."),W,H);
         gap(body,9);line();
         rowAction("صورة في صورة","شاهد الفيلم في نافذة صغيرة فوق قوائمك.","pip",this::floatingHelp);
         line();gap(body,22);
@@ -296,6 +329,13 @@ public final class MainActivity extends Kit {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==PICK_VIDEO){
+            String id=pickingId;pickingId=null;
+            if(id==null||result!=RESULT_OK||data==null||data.getData()==null)return;
+            if(!VideoImport.begin(this,id,data.getData(),label(id))){toast("تعذّر إضافة الملف. اختار فيديو من ملفاتك وحاول تاني.");return;}
+            if(id.equals(detailId))refreshImport();
+            return;
+        }
         if(code!=CREATE_ZIP||result!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
         if(!"content".equals(uri.getScheme())||!writing.compareAndSet(false,true))return;
@@ -430,18 +470,217 @@ public final class MainActivity extends Kit {
         }).show();
     }
     private boolean preferTab(){return prefs.getBoolean("netflix_web_tab",false);}
-    private View modeButton(String label,String icon,boolean useTab,boolean current){
-        boolean active=useTab==current;
-        View choice=button(label,active?"check":icon,WHITE,active?0xff501627:PANEL,13,15,()->{
-            if(useTab==preferTab())return;
-            prefs.edit().putBoolean("netflix_web_tab",useTab).apply();
+    private View modeButton(String label,int choice,int current){
+        boolean active=choice==current;
+        View button=button(label,active?"check":null,WHITE,active?0xff501627:PANEL,13,14,()->{
+            if(active)return;
+            prefs.edit().putBoolean("same_page",choice==0).putBoolean("netflix_web_tab",choice==2).apply();
             keepPosition();
         });
-        choice.setBackground(shape(active?0xff501627:PANEL,13,active?RED:LINE));
-        choice.setSelected(active);
-        return choice;
+        button.setBackground(shape(active?0xff501627:PANEL,13,active?RED:LINE));
+        button.setSelected(active);
+        return button;
     }
+    private void releasePlayer(){
+        if(player!=null){LocalPlayer old=player;player=null;old.release();}
+    }
+    private void closeMovie(){
+        if(detail==null)return;
+        if(expanded)togglePlayer();
+        releasePlayer();stage.removeView(detail);
+        detail=null;detailId=null;detailHead=null;media=null;below=null;importBox=null;
+        importLabel=null;importProgress=null;
+        for(int i=0;i<stage.getChildCount();i++)stage.getChildAt(i).setVisibility(View.VISIBLE);
+    }
+    private void leaveMovie(){closeMovie();if(tab==SHELF)keepPosition();}
+    private int mediaHeight(){
+        int h=getResources().getConfiguration().screenHeightDp;
+        return Math.max(120,Math.min((Math.min(screen(),546)-32)*9/16,h*36/100));
+    }
+    private void togglePlayer(){
+        if(player==null)return;
+        expanded=!expanded;
+        int display=expanded?View.GONE:View.VISIBLE;
+        bar.setVisibility(display);detailHead.setVisibility(display);below.setVisibility(display);
+        wide.getLayoutParams().width=expanded?W:screen()>600?dp(546):W;
+        wide.requestLayout();
+        pad(detail,expanded?0:16,0);
+        media.getLayoutParams().height=expanded?W:dp(mediaHeight());media.requestLayout();
+        player.setExpanded(expanded);
+    }
+    private void showMovie(String id,boolean autoPlay){
+        hideKeyboard();closeMovie();
+        detailId=id;
+        for(int i=0;i<stage.getChildCount();i++)stage.getChildAt(i).setVisibility(View.INVISIBLE);
+        detail=col();pad(detail,16,0);detail.setBackgroundColor(BASE);
+        put(stage,detail,W,W,Gravity.TOP);
+        detailHead=row();
+        add(detailHead,iconButton("back","رجوع من الفيلم",WHITE,PANEL,this::leaveMovie),43,43);
+        flex(detailHead);add(detailHead,brand("MINAFLIX",26,WHITE),H,43);
+        gap(detailHead,4);add(detailHead,glyph("plus",RED),20,20);flex(detailHead);
+        add(detailHead,iconButton("more","خيارات الفيلم",WHITE,PANEL,()->options(id)),43,43);
+        add(detail,detailHead,W,63);
+        boolean saved=OfflineFiles.has(this,id);
+        media=frame();clip(media,17);add(detail,media,W,mediaHeight());
+        if(saved){
+            final FrameLayout active=media;
+            player=new LocalPlayer(this,OfflineFiles.file(this,id),id,this::togglePlayer,()->{
+                if(active!=media||player==null)return;
+                if(expanded)togglePlayer();
+                releasePlayer();media.removeAllViews();
+                TextView msg=copy("جهازك ما قدرش يشغّل الملف ده. جرّب فيديو MP4 بتنسيق H.264.");
+                msg.setGravity(CENTER);pad(msg,16,5);put(media,msg,W,H,CENTER);
+            });
+            put(media,player,W,W,CENTER);
+            if(autoPlay)player.play();
+        }else{
+            if("81307099".equals(id)){
+                put(media,image("banners/81307099.webp",.55f),W,W,CENTER);
+            }else if(names.containsKey(id)){
+                Art backdrop=image("img/"+id+".webp",.55f);
+                backdrop.setAlpha(.37f);put(media,backdrop,W,W,CENTER);
+                put(media,gradient(0x88090913,0x59090913,0xde0a0a12),W,W,CENTER);
+                Art poster=image("img/"+id+".webp",.5f);
+                clip(poster,11);put(media,poster,(mediaHeight()-16)*2/3,mediaHeight()-16,CENTER);
+            }else put(media,glyph("save",MUTED),51,51,CENTER);
+        }
+        below=new ScrollView(this);below.setVerticalScrollBarEnabled(false);
+        LinearLayout info=col();pad(info,0,15,0,26);below.addView(info,new ScrollView.LayoutParams(W,H));
+        add(detail,below,W,0,1);
+        String label=prefs.getString("video_label_"+id,label(id));
+        TextView heading=text(label,23,WHITE,true);
+        heading.setMaxLines(2);heading.setEllipsize(TextUtils.TruncateAt.END);
+        add(info,heading,W,H);gap(info,5);
+        String en=english.getOrDefault(id,"Netflix");
+        add(info,one(en+"   ·   "+year.getOrDefault(id,id),15,MUTED,false),W,24);gap(info,13);
+        importBox=col();
+        if(saved){add(info,importBox,W,H);gap(info,16);}
+        boolean episodes=series.contains(id);
+        add(info,button(episodes?"الحلقات على Netflix":"مشاهدة على Netflix","arrow",WHITE,ACCENT,14,17,
+            ()->openNetflix(id,!episodes)),W,51);
+        gap(info,9);
+        add(info,button("التنزيل من Netflix","offline",WHITE,PANEL,14,16,()->downloadHelp(id)),W,49);
+        gap(info,10);
+        add(info,copy("تنزيلات الاشتراك بتتفتح من تطبيق Netflix، حسب إتاحة العنوان."),W,H);
+        if(!saved){gap(info,16);add(info,importBox,W,H);}
+        gap(info,12);
+        add(info,button("صورة في صورة","pip",MUTED,CLEAR,10,15,this::floatingHelp),W,44);
+        refreshImport();
+    }
+    private void downloadHelp(String id){
+        new AlertDialog.Builder(this).setTitle("التنزيل من Netflix")
+            .setMessage("افتح صفحة العنوان واضغط على سهم التنزيل لو متاح. للمسلسلات، اختار الحلقة الأول. بعد التحميل هتلاقي الفيديو في «التنزيلات» داخل Netflix على نفس الجهاز.")
+            .setPositiveButton("افتح صفحة Netflix",(d,w)->openNetflix(id,false))
+            .setNegativeButton("رجوع",null).show();
+    }
+    private String amount(long bytes){return android.text.format.Formatter.formatShortFileSize(this,bytes);}
+    private void refreshImport(){
+        if(importBox==null||detailId==null)return;
+        final String id=detailId;
+        importBox.removeAllViews();importLabel=null;importProgress=null;
+        importBox.setBackground(shape(CARD,16,LINE));pad(importBox,15,14);
+        if(OfflineFiles.has(this,id)){
+            add(importBox,text("فيديو من ملفاتك  ·  متاح أوفلاين",16,GREEN,true),W,H);gap(importBox,5);
+            LinearLayout row=row();add(row,copy(amount(OfflineFiles.file(this,id).length())),0,H,1);
+            add(row,button("حذف النسخة","close",WHITE,0xff30303c,10,14,()->confirmRemoval(id)),131,43);
+            add(importBox,row,W,H);
+            return;
+        }
+        add(importBox,text("أوفلاين داخل Plus",18,WHITE,true),W,H);gap(importBox,7);
+        if(VideoImport.importing(id)){
+            importLabel=copy("جاري الحفظ…");add(importBox,importLabel,W,H);gap(importBox,8);
+            importProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+            add(importBox,importProgress,W,11);gap(importBox,10);
+            add(importBox,button("إلغاء الحفظ","close",WHITE,PANEL,10,15,()->{
+                if(VideoImport.importing(id)){VideoImport.current.cancelled=true;importLabel.setText("جاري الإلغاء…");}
+            }),W,44);
+            renderProgress(VideoImport.current);return;
+        }
+        VideoImport last=VideoImport.current;
+        if(last!=null&&last.id.equals(id)&&last.finished&&!last.success&&!last.cancelled){
+            add(importBox,copy("الحفظ ما اكتملش. اتأكد من المساحة واختار ملف فيديو قابل للتشغيل."),W,H);
+        }else add(importBox,copy("لو عندك ملف فيديو للعنوان ده، احفظ نسخة هنا وشغّلها من غير إنترنت."),W,H);
+        gap(importBox,12);
+        add(importBox,button("اختيار فيديو من ملفاتي","plus",BASE,WHITE,12,16,()->pickVideo(id)),W,48);
+    }
+    private void renderProgress(VideoImport job){
+        if(importProgress==null||importLabel==null)return;
+        importProgress.setIndeterminate(job.total<=0);
+        if(job.total>0)importProgress.setProgress((int)Math.min(100.0,job.done*100.0/job.total));
+        importLabel.setText(job.cancelled?"جاري الإلغاء…":job.done==job.total&&job.done>0?"بنتأكد إن الفيديو شغّال…":
+            "جاري الحفظ  ·  "+amount(job.done)+(job.total>0?" / "+amount(job.total):""));
+    }
+    public void update(VideoImport job){
+        if(isDestroyed()||isFinishing())return;
+        if(job.id.equals(detailId)){
+            if(!job.finished)renderProgress(job);
+            else if(job.success)showMovie(job.id,false);
+            else refreshImport();
+        }else if(job.finished){
+            if(tab==SHELF&&detail==null)keepPosition();
+            if(!job.cancelled)toast(job.success?"الفيديو جاهز في «أوفلاين».":"تعذّر حفظ الفيديو.");
+        }
+    }
+    private void pickVideo(String id){
+        if(VideoImport.busy()){toast("في فيديو بيتحفظ دلوقتي. استنى لحد ما يخلص.");return;}
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        pickingId=id;
+        try{startActivityForResult(intent,PICK_VIDEO);}
+        catch(RuntimeException ex){pickingId=null;toast("تعذّر فتح ملفات الجهاز.");}
+    }
+    private void confirmRemoval(String id){
+        new AlertDialog.Builder(this).setTitle("حذف النسخة من Plus؟")
+            .setMessage("ملفك الأصلي وقوائمك هيفضلوا زي ما هم.")
+            .setPositiveButton("حذف",(d,w)->{
+                if(!id.equals(detailId)||VideoImport.importing(id))return;
+                releasePlayer();
+                if(OfflineFiles.remove(this,id)){
+                    prefs.edit().remove("video_label_"+id).apply();
+                    getSharedPreferences("local_video_resume",MODE_PRIVATE).edit().remove(id).remove(id+".stamp").apply();
+                }else toast("تعذّر حذف النسخة.");
+                showMovie(id,false);
+            }).setNegativeButton("إلغاء",null).show();
+    }
+    private void offlineShelf(){
+        add(body,text("أوفلاين",27,WHITE,true),W,H);gap(body,12);
+        List<String> videos=OfflineFiles.ids(this);
+        if(VideoImport.busy()){
+            String item=VideoImport.current.id;
+            rowAction("جاري حفظ "+label(item),"اضغط لمتابعة الحفظ أو إلغائه.","offline",()->showMovie(item,false));line();gap(body,8);
+        }
+        if(videos.isEmpty()&&!VideoImport.busy()){
+            LinearLayout card=col();pad(card,18,18);card.setBackground(shape(CARD,17,LINE));
+            add(card,text("فيديوهاتك على الجهاز",19,WHITE,true),W,H);gap(card,9);
+            add(card,copy("افتح أي عنوان واختار «اختيار فيديو من ملفاتي». النسخة اللي بتحفظها في Plus بتظهر هنا."),W,H);gap(card,15);
+            add(card,button("اختار عنوان","search",WHITE,ACCENT,13,16,()->{tab=0;search();}),W,50);
+            add(body,card,W,H);
+        }else if(!videos.isEmpty()){
+            long bytes=0;for(String id:videos)bytes+=OfflineFiles.file(this,id).length();
+            add(body,copy("فيديوهات محفوظة في Plus   ·   "+amount(bytes)),W,H);gap(body,9);
+            for(String id:videos){
+                String savedLabel=prefs.getString("video_label_"+id,label(id));
+                LinearLayout movie=row();pad(movie,0,9);
+                if(names.containsKey(id)){
+                    Art art=image("img/"+id+".webp",.5f);clip(art,10);add(movie,art,61,88);
+                }else add(movie,glyph("offline",GREEN),46,50);
+                gap(movie,13);LinearLayout meta=col();
+                add(meta,one(savedLabel,17,WHITE,true),W,27);gap(meta,7);
+                add(meta,one("من ملفاتك  ·  "+amount(OfflineFiles.file(this,id).length()),14,GREEN,false),W,24);
+                add(movie,meta,0,H,1);
+                add(movie,iconButton("play","تشغيل أوفلاين "+id,WHITE,ACCENT,()->showMovie(id,true)),44,44);
+                act(movie,"فيديو محفوظ "+id+" "+savedLabel,()->showMovie(id,true));
+                add(body,movie,W,H);line();
+            }
+        }
+        gap(body,23);
+        add(body,text("تنزيلات Netflix",19,WHITE,true),W,H);gap(body,8);
+        add(body,copy("لو نزّلت الفيلم باشتراكك، افتح Netflix واختار «التنزيلات» من نفس الجهاز."),W,H);gap(body,14);
+        add(body,button(installed==null?"Netflix على Google Play":"افتح Netflix","arrow",WHITE,PANEL,12,16,this::netflix),W,49);
+    }
+
     private void openTitle(String id){
+        if(samePage()){showMovie(id,true);return;}
         boolean direct=!series.contains(id);
         if(preferTab()){
             hideKeyboard();
@@ -468,12 +707,14 @@ public final class MainActivity extends Kit {
     private void options(String id){
         boolean episodes=series.contains(id);
         ArrayList<String> actions=new ArrayList<>();
+        actions.add("صفحة الفيلم في Plus");
         if(!episodes)actions.add("تشغيل مباشر على Netflix");
         actions.add(episodes?"اختيار حلقة على Netflix":"فتح صفحة الفيلم");
         actions.add("فتح موقع Netflix في تبويب");
         actions.add("إضافة لقائمة");actions.add("نسخ الرابط");actions.add("صورة في صورة");
         new AlertDialog.Builder(this).setTitle(label(id)).setItems(actions.toArray(new String[0]),(d,i)->{
             switch(actions.get(i)){
+                case "صفحة الفيلم في Plus":showMovie(id,false);break;
                 case "تشغيل مباشر على Netflix":openNetflix(id,true);break;
                 case "فتح صفحة الفيلم":case "اختيار حلقة على Netflix":openNetflix(id,false);break;
                 case "فتح موقع Netflix في تبويب":if(!playback.web(id,!episodes))unavailable(id);break;
@@ -536,7 +777,7 @@ public final class MainActivity extends Kit {
             en.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
             add(message,en,W,22);gap(message,16);
             LinearLayout controls=row();
-            add(controls,button("تشغيل","play",WHITE,ACCENT,13,16,()->openTitle(featuredId)),105,48);gap(controls,8);
+            add(controls,button(samePage()?"افتح الفيلم":"تشغيل","play",WHITE,ACCENT,13,16,()->openTitle(featuredId)),105,48);gap(controls,8);
             add(controls,saveButton(featuredId,false),48,48);
             add(message,controls,W,H);
             put(banner,message,Math.max(202,Math.min(268,screen()*62/100)),H,Gravity.CENTER_VERTICAL|START);
@@ -592,7 +833,7 @@ public final class MainActivity extends Kit {
         add(r,meta,0,H,1);
         LinearLayout actions=col();
         add(actions,iconButton("close","إزالة "+id,MUTED,CLEAR,()->remove(id)),43,46);gap(actions,10);
-        add(actions,iconButton("play","افتح "+id+" في Netflix",WHITE,ACCENT,()->openTitle(id)),43,43);
+        add(actions,iconButton("play","افتح "+id+(samePage()?" في Plus":" في Netflix"),WHITE,ACCENT,()->openTitle(id)),43,43);
         add(r,actions,43,H);makePlayable(r,id,"فتح "+label(id));
         add(body,r,W,H);line();
     }
@@ -654,11 +895,11 @@ public final class MainActivity extends Kit {
             String exact=Routes.sharedId(query),needle=Routes.normalize(query);
             if(exact!=null&&!names.containsKey(exact)){
                 result.setText("عنوان على Netflix برقم "+exact);
-                add(link,button("تشغيل على Netflix","play",WHITE,ACCENT,13,16,()->openTitle(exact)),W,51);
+                add(link,button(samePage()?"افتح في Plus":"تشغيل على Netflix","play",WHITE,ACCENT,13,16,()->openTitle(exact)),W,51);
                 gap(link,9);add(link,button("سمّي العنوان واحفظه","plus",WHITE,PANEL,13,16,()->addToList(exact)),W,51);
             }else{
                 for(String id:names.keySet())if(exact!=null?exact.equals(id):keywords.get(id).contains(needle))hits.add(id);
-                result.setText(hits.isEmpty()?"جرّب اسم تاني أو الصق رابط العنوان.":hits.size()+" عنوان  ·  الغلاف للتشغيل و + للحفظ");
+                result.setText(hits.isEmpty()?"جرّب اسم تاني أو الصق رابط العنوان.":hits.size()+" عنوان  ·  الغلاف للفتح و + للحفظ");
             }
             adapter.notifyDataSetChanged();grid.setSelection(0);
         };
