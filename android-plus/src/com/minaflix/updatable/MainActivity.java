@@ -20,6 +20,8 @@ public final class MainActivity extends Kit {
     private static final AtomicBoolean writing=new AtomicBoolean();
     private final LinkedHashMap<String,String> names=new LinkedHashMap<>();
     private Watchlists lists;
+    private final Set<String> series=new HashSet<>();
+    private final Playback playback=new Playback(this);
     private final HashMap<String,String> keywords=new HashMap<>(),year=new HashMap<>(),english=new HashMap<>();
 
     private boolean selecting,unseenOnly;
@@ -58,6 +60,7 @@ public final class MainActivity extends Kit {
                 names.put(f[0],f[2].isEmpty()?f[1]:f[2]);english.put(f[0],f[1]);
                 keywords.put(f[0],Routes.normalize(f[1]+" "+f[2]+" "+f[0]));
                 year.put(f[0],f[4]);
+                if("series".equals(f[3]))series.add(f[0]);
             }}
         }catch(IOException ignored){}
         getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -256,6 +259,16 @@ public final class MainActivity extends Kit {
         add(body,button("التحقق من التحديثات","refresh",WHITE,ACCENT,13,17,this::updates),W,51);gap(body,11);
         add(body,copy("هنراجع آخر إصدار موقّع على GitHub. قوائمك بتفضل على الجهاز بعد التحديث."),W,H);
         gap(body,18);line();gap(body,22);
+        add(body,text("فتح الأفلام",21,WHITE,true),W,H);gap(body,13);
+        boolean browser=preferTab();
+        LinearLayout modes=row();
+        add(modes,modeButton("تطبيق Netflix","play",false,browser),0,48,1);gap(modes,8);
+        add(modes,modeButton("تبويب في Plus","arrow",true,browser),0,48,1);
+        add(body,modes,W,H);gap(body,10);
+        add(body,copy(browser?"هنفتح موقع Netflix في تبويب لو المتصفح بيدعمه. ممكن Netflix يطلب منك فتح التطبيق عشان تشاهد.":"اضغط على الغلاف للتشغيل في Netflix. لو فتح على الرئيسية، اضغط مطوّلًا على الغلاف واختار صفحة الفيلم."),W,H);
+        gap(body,9);line();
+        rowAction("صورة في صورة","شاهد الفيلم في نافذة صغيرة فوق قوائمك.","pip",this::floatingHelp);
+        line();gap(body,22);
         add(body,text("نسخة من Netflix",21,WHITE,true),W,H);gap(body,10);
         add(body,copy("احفظ نسخة من ملفات تثبيت Netflix المتاحة على الجهاز، من غير تغيير التطبيق."),W,H);
         gap(body,20);
@@ -416,13 +429,75 @@ public final class MainActivity extends Kit {
             }
         }).show();
     }
+    private boolean preferTab(){return prefs.getBoolean("netflix_web_tab",false);}
+    private View modeButton(String label,String icon,boolean useTab,boolean current){
+        boolean active=useTab==current;
+        View choice=button(label,active?"check":icon,WHITE,active?0xff501627:PANEL,13,15,()->{
+            if(useTab==preferTab())return;
+            prefs.edit().putBoolean("netflix_web_tab",useTab).apply();
+            keepPosition();
+        });
+        choice.setBackground(shape(active?0xff501627:PANEL,13,active?RED:LINE));
+        choice.setSelected(active);
+        return choice;
+    }
     private void openTitle(String id){
-        Uri uri=Uri.parse(Routes.title(id));
-        if(send(new Intent(Intent.ACTION_VIEW,uri).setPackage(Routes.APP)))return;
-        new AlertDialog.Builder(this).setTitle(label(id)).setMessage("تطبيق Netflix ما استقبلش الرابط. تقدر تفتحه في المتصفح أو تنسخ الاسم للبحث.")
-            .setPositiveButton("المتصفح",(d,w)->{if(!send(new Intent(Intent.ACTION_VIEW,uri)))toast("مفيش متصفح متاح.");})
-            .setNeutralButton("نسخ الاسم",(d,w)->getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Netflix",english.getOrDefault(id,label(id)))))
+        boolean direct=!series.contains(id);
+        if(preferTab()){
+            hideKeyboard();
+            if(playback.web(id,direct))return;
+        }
+        openNetflix(id,direct);
+    }
+    private void openNetflix(String id,boolean direct){
+        hideKeyboard();
+        if(playback.open(id,direct)==Routes.Result.UNAVAILABLE)unavailable(id);
+    }
+    private void unavailable(String id){
+        new AlertDialog.Builder(this).setTitle(label(id))
+            .setMessage("ما لقيناش تطبيق يفتح الرابط. تقدر تثبّت Netflix أو تنسخ الرابط وتفتحه على جهاز تاني.")
+            .setPositiveButton("Google Play",(d,w)->openStore())
+            .setNeutralButton("نسخ الرابط",(d,w)->copyLink(id))
             .setNegativeButton("إلغاء",null).show();
+    }
+    private void copyLink(String id){
+        String url=series.contains(id)?Routes.title(id):Routes.watch(id);
+        getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(label(id),url));
+        if(Build.VERSION.SDK_INT<33)toast("تم نسخ الرابط.");
+    }
+    private void options(String id){
+        boolean episodes=series.contains(id);
+        ArrayList<String> actions=new ArrayList<>();
+        if(!episodes)actions.add("تشغيل مباشر على Netflix");
+        actions.add(episodes?"اختيار حلقة على Netflix":"فتح صفحة الفيلم");
+        actions.add("فتح موقع Netflix في تبويب");
+        actions.add("إضافة لقائمة");actions.add("نسخ الرابط");actions.add("صورة في صورة");
+        new AlertDialog.Builder(this).setTitle(label(id)).setItems(actions.toArray(new String[0]),(d,i)->{
+            switch(actions.get(i)){
+                case "تشغيل مباشر على Netflix":openNetflix(id,true);break;
+                case "فتح صفحة الفيلم":case "اختيار حلقة على Netflix":openNetflix(id,false);break;
+                case "فتح موقع Netflix في تبويب":if(!playback.web(id,!episodes))unavailable(id);break;
+                case "إضافة لقائمة":addToList(id);break;
+                case "نسخ الرابط":copyLink(id);break;
+                case "صورة في صورة":floatingHelp();break;
+            }
+        }).setNegativeButton("إغلاق",null).show();
+    }
+    private void floatingHelp(){
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("صورة في صورة")
+            .setMessage("شغّل الفيلم في Netflix. أثناء العرض، روح للشاشة الرئيسية وافتح MinaFlix Plus تاني. على الأجهزة الداعمة هيفضل الفيلم شغّال في نافذة صغيرة فوق قوائمك.\n\nلو النافذة ما ظهرتش، فعّل «صورة في صورة» لتطبيق Netflix من إعدادات أندرويد.")
+            .setNegativeButton("إغلاق",null);
+        if(installed==null)dialog.setPositiveButton("Netflix على Google Play",(d,w)->openStore());
+        else dialog.setPositiveButton("فتح الإعدادات",(d,w)->{
+            if(!playback.pictureInPictureSettings())
+                new AlertDialog.Builder(this).setMessage("من إعدادات أندرويد، اختار التطبيقات ثم الوصول الخاص للتطبيقات ثم صورة في صورة، واختار Netflix.")
+                    .setPositiveButton("تمام",null).show();
+        });
+        dialog.show();
+    }
+    private void makePlayable(View v,String id,String hint){
+        act(v,hint,()->openTitle(id));
+        v.setOnLongClickListener(view->{options(id);return true;});
     }
     private void remove(String id){
         String group=lists.active();
@@ -453,18 +528,26 @@ public final class MainActivity extends Kit {
             View veil=new View(this);veil.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,new int[]{0xff151420,0xf0151420,0x4d0d0b14,0x080d0b14}));
             put(banner,veil,W,W,CENTER);
-            LinearLayout message=col();pad(message,17,10);
-            add(message,text("أول فيلم في قائمتك",screen()<345?18:20,WHITE,true),W,H);gap(message,7);
-            add(message,copy("اختار من المكتبة أو شارك رابط من Netflix."),W,H);gap(message,11);
-            add(message,button("أضف فيلم","plus",WHITE,ACCENT,12,16,this::search),139,47);
-            put(banner,message,Math.max(201,Math.min(268,screen()*60/100)),H,Gravity.CENTER_VERTICAL|START);
-            add(body,banner,W,196);gap(body,20);
+            String featuredId="81307099";
+            LinearLayout message=col();pad(message,16,8);
+            add(message,text("فيلم  ·  2025",14,0xffe7e5ef,true),W,H);gap(message,8);
+            add(message,text(label(featuredId),screen()<345?20:23,WHITE,true),W,H);gap(message,5);
+            TextView en=one(english.get(featuredId),15,0xffe7e5ef,false);
+            en.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+            add(message,en,W,22);gap(message,16);
+            LinearLayout controls=row();
+            add(controls,button("تشغيل","play",WHITE,ACCENT,13,16,()->openTitle(featuredId)),105,48);gap(controls,8);
+            add(controls,saveButton(featuredId,false),48,48);
+            add(message,controls,W,H);
+            put(banner,message,Math.max(202,Math.min(268,screen()*62/100)),H,Gravity.CENTER_VERTICAL|START);
+            makePlayable(banner,featuredId,"شاهد "+featuredId+" "+label(featuredId));
+            add(body,banner,W,193);gap(body,14);
             LinearLayout title=row();
             add(title,text("اختيارات ليك",19,WHITE,true),0,H,1);
-            add(title,button("الكل","left",MUTED,CLEAR,10,15,this::search),75,44);add(body,title,W,47);
+            add(title,button("أضف فيلم","plus",WHITE,PANEL,11,15,this::search),113,44);add(body,title,W,54);gap(body,6);
             ArrayList<String> picks=new ArrayList<>(names.keySet());
             List<String> featured=Arrays.asList("81098494","81231974","81160697");
-            picks.removeAll(featured);picks.addAll(0,featured);
+            picks.remove(featuredId);picks.removeAll(featured);picks.addAll(0,featured);
             for(int n=0;n<6;n+=3){
                 LinearLayout line=row();for(int j=0;j<3;j++){
                     if(j>0)gap(line,9);add(line,poster(picks.get(n+j),false),0,H,1);
@@ -477,7 +560,7 @@ public final class MainActivity extends Kit {
             gap(actions,10);
             add(actions,button(unseenOnly?"عرض الكل":"لسه ما شفتهاش",unseenOnly?"check":null,WHITE,PANEL,11,15,()->{unseenOnly=!unseenOnly;render();}),0,48,1);
             add(body,actions,W,H);gap(body,14);
-            add(body,copy("شفت "+count+" من "+ids.size()+"   ·   ضغطة مطوّلة للإضافة لقائمة تانية"),W,H);gap(body,8);
+            add(body,copy("شفت "+count+" من "+ids.size()+"   ·   ضغطة مطوّلة للمزيد"),W,H);gap(body,8);
             ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(ids.size());progress.setProgress(count);
             add(body,progress,W,7);gap(body,10);
             int shown=0;
@@ -510,30 +593,36 @@ public final class MainActivity extends Kit {
         LinearLayout actions=col();
         add(actions,iconButton("close","إزالة "+id,MUTED,CLEAR,()->remove(id)),43,46);gap(actions,10);
         add(actions,iconButton("play","افتح "+id+" في Netflix",WHITE,ACCENT,()->openTitle(id)),43,43);
-        add(r,actions,43,H);act(r,"فتح "+label(id),()->openTitle(id));
-        r.setOnLongClickListener(v->{addToList(id);return true;});
+        add(r,actions,43,H);makePlayable(r,id,"فتح "+label(id));
         add(body,r,W,H);line();
     }
     private void search(){selecting=true;query="";render();}
     private void finishSearch(){hideKeyboard();selecting=false;query="";render();}
-    private LinearLayout poster(String id,boolean multi){
-        LinearLayout tile=col();FrameLayout wrap=frame();clip(wrap,12);
-        put(wrap,image("img/"+id+".webp",.5f),W,W,CENTER);
-        put(wrap,gradient(0,0x13000000,0x90000000),W,68,Gravity.BOTTOM);
-        FrameLayout host=frame();pad(host,6,6);FrameLayout mark=frame();
+    private FrameLayout saveButton(String id,boolean multi){
+        FrameLayout host=frame(),mark=frame();
         boolean saved=lists.contains(id);
-        mark.setBackground(shape(saved?ACCENT:0xdc12131d,25,saved?ACCENT:0x9affffff));
-        put(mark,glyph(saved?"check":"plus",WHITE),21,21,CENTER);put(host,mark,33,33,CENTER);
-        put(wrap,host,H,H,Gravity.BOTTOM|START);
-        add(tile,wrap,W,clamp(119,(int)((Math.min(546,screen())-52)*.46f),226));
-        TextView t=one(label(id),14,WHITE,true);t.setGravity(CENTER);add(tile,t,W,32);
-        act(tile,(saved?"محفوظ ":"إضافة ")+id+" "+label(id),()->{
+        mark.setBackground(shape(saved?ACCENT:0xe212131d,25,saved?ACCENT:0x9affffff));
+        put(mark,glyph(saved?"check":"plus",WHITE),21,21,CENTER);put(host,mark,34,34,CENTER);
+        act(host,(saved?"محفوظ ":"إضافة ")+id+" "+label(id),()->{
             if(lists.contains(id)){toast("موجود في «"+lists.active()+"».");return;}
             lists.add(id,"");unseenOnly=false;
             if(multi){if(adapter!=null)adapter.notifyDataSetChanged();refreshCount();}
             else render();
             toast("اتضاف إلى "+lists.active());
         });
+        return host;
+    }
+    private LinearLayout poster(String id,boolean multi){
+        LinearLayout tile=col();FrameLayout wrap=frame();clip(wrap,12);
+        put(wrap,image("img/"+id+".webp",.5f),W,W,CENTER);
+        put(wrap,gradient(0,0x13000000,0x99000000),W,68,Gravity.BOTTOM);
+        put(wrap,saveButton(id,multi),48,48,Gravity.BOTTOM|START);
+        FrameLayout play=frame();
+        put(play,glyph("play",WHITE),20,20,CENTER);
+        put(wrap,play,39,48,Gravity.BOTTOM|Gravity.END);
+        add(tile,wrap,W,clamp(119,(int)((Math.min(546,screen())-52)*.46f),226));
+        TextView t=one(label(id),14,WHITE,true);t.setGravity(CENTER);add(tile,t,W,32);
+        makePlayable(tile,id,"شاهد "+id+" "+label(id));
         return tile;
     }
     private BaseAdapter adapter;
@@ -565,10 +654,11 @@ public final class MainActivity extends Kit {
             String exact=Routes.sharedId(query),needle=Routes.normalize(query);
             if(exact!=null&&!names.containsKey(exact)){
                 result.setText("عنوان على Netflix برقم "+exact);
-                add(link,button("سمّي العنوان واحفظه","plus",WHITE,ACCENT,13,16,()->addToList(exact)),W,51);
+                add(link,button("تشغيل على Netflix","play",WHITE,ACCENT,13,16,()->openTitle(exact)),W,51);
+                gap(link,9);add(link,button("سمّي العنوان واحفظه","plus",WHITE,PANEL,13,16,()->addToList(exact)),W,51);
             }else{
                 for(String id:names.keySet())if(exact!=null?exact.equals(id):keywords.get(id).contains(needle))hits.add(id);
-                result.setText(hits.isEmpty()?"جرّب اسم تاني أو الصق رابط العنوان.":hits.size()+" عنوان   ·   اضغط على الغلاف للإضافة");
+                result.setText(hits.isEmpty()?"جرّب اسم تاني أو الصق رابط العنوان.":hits.size()+" عنوان  ·  الغلاف للتشغيل و + للحفظ");
             }
             adapter.notifyDataSetChanged();grid.setSelection(0);
         };

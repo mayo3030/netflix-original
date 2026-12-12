@@ -1,10 +1,10 @@
 {
   "package": "com.minaflix.updatable",
-  "versionCode": 111,
-  "versionName": "1.1.1",
-  "size": 9979607,
-  "sha256": "1b396fda361e7ad39b8dce503e688f7d456f6ed408aff87cb4600eb397a364ee",
+  "versionCode": 120,
+  "versionName": "1.2.0",
+  "size": 9983703,
+  "sha256": "d005871fc4b38e018832a4ebce29c21f8b5838ef575982f0c80899bc3948f94e",
   "certSha256": "dc7d3f8090934bb189e785f7c224152da804bded0571bac3dfeecae54fe2e8f4",
-  "notes": "تحسين التحقق من شهادة التحديث على أندرويد 9 مع الاحتفاظ بالقوائم وعلامات المشاهدة.",
-  "signature": "OgaP9rI0tCx3OYpMv1p1qo1Rus1RW5bxNvdCL6SDwKEHiHeAiAPUycWA/PodV0ih85XOJNytcO5kK/znbKDpHQTvEOoVSNEnh8Osupsi0lW4LS+0/PneRspl4+2KudUJV0+APX6zYr7b82/FMiqWZ0xMnvanVSWKx2YYIuYJMlK1Ual92UiVv0DJ+FICDYceWJ+GFkXAeDQiQKsxdGCX+PX4arAOTztU2rS/9ljziH4ERSzRorrjN177EPLkeJ0yYotoBxsHrVqVEX9m8g9fwWZoH2OU8AvzSNZb6ZwnN4O4xHLoqZukFA7mkLst1OZnlu54NyEEFbBdqyNmCIHS3N5Z5lWrKCAyT6nMsiQwjQdSQ3zBOMhSCKzijtEoEn8oPYxtA1uyH777XP5eHF4JXSoy7iGFpF1BaX1KX5ot0pifVhHtS8ppkQ5XUn0Vyse6DQQPb9N4tci2Ki+8NgMn9sHD75tLypE/BtONpzoGIUlcJCLyE5Kzbkj+VfC9j4nD"
+  "notes": "افتح الفيلم بلمسة على الغلاف من البحث أو قوائمك. اختار تطبيق Netflix أو تبويب في Plus وجرّب صورة في صورة. زر + للحفظ.",
+  "signature": "TZP9v9Jex7kck9L2S3Je+brLieo3mqYNwdiieHnMPOWfwaPOaEL5tzWzpKcSrlGuXpv0P5bLw7uJ3YfmJo3LaV2JluQA+bwosf3VXZNQBbcYvLdQXzgPuvLX4jNbspayj+zyhoeUYOUAMEc+TZxMz6ZhvFN98sYxd+p+tq+QryTf2WEJiSxqZbD354EUi/jY4cw9gYoc5okI3BAm3+uM3Ahnn1p0hu8HKFix2eqsGN3qjdGnOHQX4B2wMPjsati9M/CBEZR3B5gM4eoXx9mYD43+IwU1O8Tj2bhK97/kJ/hcYcVlKU2bWZOMNI8R0iimq5sliTrLLN3z3jsbOwiXrsAF9/2NsmUpjmSjY//T7UiFDdIu+jH5NYprjiVGs66g7t5wMOTam/VUSapMuDXphtI/6mUcIT1PCVmSxaQgOkLWtcYdxo7O4FrYHBWIz0TfSqgvaLPzHgiZenlfmMV5oPKFf0P4lEVU5pPgo8tZUX8XoD97Tv4KYFDuHLdED8P9"
 }

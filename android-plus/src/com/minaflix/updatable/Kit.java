@@ -164,6 +164,7 @@ abstract class Kit extends Activity {
                 case "share":c.drawCircle(6,12,2.8f,pen);c.drawCircle(18,5,2.8f,pen);c.drawCircle(18,19,2.8f,pen);path(c,false,9,10,15,6.5f);path(c,false,9,14,15,17.5f);break;
                 case "back":path(c,false,9,5,16,12,9,19);break;
                 case "left":path(c,false,15,5,8,12,15,19);break;
+                case "pip":c.drawRoundRect(2,4,22,20,2,2,pen);pen.setStyle(Paint.Style.FILL);c.drawRoundRect(11,11,19,17,1,1,pen);break;
                 case "play":path(c,true,5.4f,3.1f,21,12,5.4f,20.9f);break;
                 case "plus":path(c,false,12,4,12,20);path(c,false,4,12,20,12);break;
                 case "close":path(c,false,5,5,19,19);path(c,false,5,19,19,5);break;

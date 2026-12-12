@@ -48,7 +48,7 @@ public class PlusTest{
             ui.click("افتح 81098494 في Netflix",false);
             Intent route=Shadows.shadowOf(a).getNextStartedActivity();
             assertEquals("com.netflix.mediaclient",route.getPackage());
-            assertEquals("https://www.netflix.com/title/81098494",route.getDataString());
+            assertEquals("https://www.netflix.com/watch/81098494",route.getDataString());
             c.recreate();
             UiCheck again=new UiCheck(c.get());
             assertNotNull(again.find("إلغاء المشاهدة 81307099",false));
