@@ -1,10 +1,10 @@
 {
   "package": "com.minaflix.updatable",
-  "versionCode": 110,
-  "versionName": "1.1.0",
+  "versionCode": 111,
+  "versionName": "1.1.1",
   "size": 9979607,
-  "sha256": "2d7dcf8242f76802ec387a7d5158d7791d0891444254424118cc4fddd3a276e9",
+  "sha256": "1b396fda361e7ad39b8dce503e688f7d456f6ed408aff87cb4600eb397a364ee",
   "certSha256": "dc7d3f8090934bb189e785f7c224152da804bded0571bac3dfeecae54fe2e8f4",
-  "notes": "تحديثات موقّعة من داخل التطبيق، ونقل قوائم الأفلام بالمشاركة من النسخة الأولى.",
-  "signature": "kImz0lQWxWdhHDNok+SBHbIgkX2rCyIGPruxWUaYeWznbiQwnDFsFzlw48uWL6fvELu6oL5+CfUGrDKLtarr3n8tMvxARYrflH8z2x1WgGSxDKDnzpI6Mdhj1trFVv+3hAmZTQ+A/qqqCwDp1ms4pqKuheEr6HfVM0gsD0CbCj0oCqXnTKotgV9FUQVvI2ryRKaqesIidF1EPcRmgiIlb3QlpfX/fi9LnG0Hy0Qo/r+UMlsK0IunoCiDF0QHQPoLEnEeuExiRqf2ChR48cG7XRcWatpm5ODGXy65oSuyw39SUkniddkxeFd90652YYH2nm9VvPSA8uY5QkZTmNtlNdXRkwuB3L3u7rvQkmB5KZlXngfqY7WZZcJ5RDxH2y56ZktpsLs2StZRprwIWBTkNpLOe2vWmDebEDhfwOfDA1wGOBCwZtd5FCjKDXZDnVi1Sc7NWZL01TSb4T2uhR9EaqwwIBYbP4OeDrE8ol35BkI8X27gwr8JJw7dmh1vdvPr"
+  "notes": "تحسين التحقق من شهادة التحديث على أندرويد 9 مع الاحتفاظ بالقوائم وعلامات المشاهدة.",
+  "signature": "OgaP9rI0tCx3OYpMv1p1qo1Rus1RW5bxNvdCL6SDwKEHiHeAiAPUycWA/PodV0ih85XOJNytcO5kK/znbKDpHQTvEOoVSNEnh8Osupsi0lW4LS+0/PneRspl4+2KudUJV0+APX6zYr7b82/FMiqWZ0xMnvanVSWKx2YYIuYJMlK1Ual92UiVv0DJ+FICDYceWJ+GFkXAeDQiQKsxdGCX+PX4arAOTztU2rS/9ljziH4ERSzRorrjN177EPLkeJ0yYotoBxsHrVqVEX9m8g9fwWZoH2OU8AvzSNZb6ZwnN4O4xHLoqZukFA7mkLst1OZnlu54NyEEFbBdqyNmCIHS3N5Z5lWrKCAyT6nMsiQwjQdSQ3zBOMhSCKzijtEoEn8oPYxtA1uyH777XP5eHF4JXSoy7iGFpF1BaX1KX5ot0pifVhHtS8ppkQ5XUn0Vyse6DQQPb9N4tci2Ki+8NgMn9sHD75tLypE/BtONpzoGIUlcJCLyE5Kzbkj+VfC9j4nD"
 }

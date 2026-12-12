@@ -80,10 +80,17 @@ final class Releases {
         catch(IOException first){if(Thread.currentThread().isInterrupted())throw first;out.reset();transfer("latest.json",16384,out,null,true);}
         return manifest(new String(out.toByteArray(),StandardCharsets.UTF_8));
     }
+    @SuppressWarnings("deprecation")
+    static int archiveFlags(int sdk){
+        // Android 9 collects the archive certificate only when GET_SIGNATURES is requested.
+        // Also ask for SigningInfo and always validate the current signer on API 28+.
+        return sdk>=28 ? (PackageManager.GET_SIGNATURES | PackageManager.GET_SIGNING_CERTIFICATES)
+                       : PackageManager.GET_SIGNATURES;
+    }
     private void check(UpdateManifest update,File f)throws Exception{
         UpdateManifest.require(update.newerThan(code));
         update.verifyFile(f);
-        PackageInfo incoming=pm.getPackageArchiveInfo(f.getAbsolutePath(),flags());
+        PackageInfo incoming=pm.getPackageArchiveInfo(f.getAbsolutePath(),archiveFlags(Build.VERSION.SDK_INT));
         UpdateManifest.require(Arrays.equals(signer,fingerprint(incoming))&&version(incoming)==update.versionCode&&
             update.versionName.equals(incoming.versionName)&&version(pm.getPackageInfo(app.getPackageName(),0))<update.versionCode);
     }

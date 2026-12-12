@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 APP=$(cd .. && pwd)
-: "${ROBO_LIBS:?Absolute directory with Robolectric 4.16, Android 35 runtime and required jars}"
+ROBO_LIBS="${ROBO_LIBS:-$APP/qa/libs}"
 OUT="${OUT_DIR:-$APP/out}"
 CLASSES="$OUT/qa-classes"
 mkdir -p "$CLASSES/com/android/tools" screens
@@ -21,4 +21,7 @@ else
  compiler=(javac --release 8)
 fi
 "${compiler[@]}" -proc:none -encoding UTF-8 -classpath "$cp" -d "$CLASSES" *.java
-java --add-opens=java.base/java.io=ALL-UNNAMED -Djava.awt.headless=true -Xmx1400m -Dfile.encoding=UTF-8 -Drobolectric.dependency.dir="$ROBO_LIBS" -Drobolectric.offline=true -Drobolectric.usePreinstrumentedJars=false -cp "$cp" org.junit.runner.JUnitCore PlusTest TimerTest ArchiveTest WatchlistsTest UpdateTest
+suite=(PlusTest TimerTest ArchiveTest WatchlistsTest UpdateTest ReleaseTest com.minaflix.updatable.ArchiveFlagsTest)
+if [[ "${1:-}" == "--online" ]]; then suite=(com.minaflix.updatable.OnlineCheck); fi
+if [[ "${1:-}" == "--release" ]]; then suite=(ReleaseTest); fi
+java --add-opens=java.base/java.io=ALL-UNNAMED -Djava.awt.headless=true -Xmx1400m -Dfile.encoding=UTF-8 -Drobolectric.dependency.dir="$ROBO_LIBS" -Drobolectric.offline=true -Drobolectric.usePreinstrumentedJars=false -cp "$cp" org.junit.runner.JUnitCore "${suite[@]}"

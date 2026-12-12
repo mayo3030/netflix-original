@@ -1,0 +1,14 @@
+/out/
+/qa/screens/
+/qa/libs/
+/assets/banners/
+/assets/img/
+*.p12
+*.keystore
+*.jks
+*.pem
+*Keypass*
+.env*
+local.properties
+__pycache__/
+*.idsig
