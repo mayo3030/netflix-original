@@ -1,0 +1,10 @@
+{
+  "package": "com.minaflix.updatable",
+  "versionCode": 110,
+  "versionName": "1.1.0",
+  "size": 9979607,
+  "sha256": "2d7dcf8242f76802ec387a7d5158d7791d0891444254424118cc4fddd3a276e9",
+  "certSha256": "dc7d3f8090934bb189e785f7c224152da804bded0571bac3dfeecae54fe2e8f4",
+  "notes": "تحديثات موقّعة من داخل التطبيق، ونقل قوائم الأفلام بالمشاركة من النسخة الأولى.",
+  "signature": "kImz0lQWxWdhHDNok+SBHbIgkX2rCyIGPruxWUaYeWznbiQwnDFsFzlw48uWL6fvELu6oL5+CfUGrDKLtarr3n8tMvxARYrflH8z2x1WgGSxDKDnzpI6Mdhj1trFVv+3hAmZTQ+A/qqqCwDp1ms4pqKuheEr6HfVM0gsD0CbCj0oCqXnTKotgV9FUQVvI2ryRKaqesIidF1EPcRmgiIlb3QlpfX/fi9LnG0Hy0Qo/r+UMlsK0IunoCiDF0QHQPoLEnEeuExiRqf2ChR48cG7XRcWatpm5ODGXy65oSuyw39SUkniddkxeFd90652YYH2nm9VvPSA8uY5QkZTmNtlNdXRkwuB3L3u7rvQkmB5KZlXngfqY7WZZcJ5RDxH2y56ZktpsLs2StZRprwIWBTkNpLOe2vWmDebEDhfwOfDA1wGOBCwZtd5FCjKDXZDnVi1Sc7NWZL01TSb4T2uhR9EaqwwIBYbP4OeDrE8ol35BkI8X27gwr8JJw7dmh1vdvPr"
+}

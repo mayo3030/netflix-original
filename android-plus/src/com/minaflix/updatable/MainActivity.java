@@ -1,0 +1,581 @@
+package com.minaflix.updatable;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.Icon;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class MainActivity extends Kit {
+    private static final int ACCENT=0xffe61940, CARD=0xff171721, GREEN=0xff64ddac, CREATE_ZIP=2201;
+    private static final String STORE="https://play.google.com/store/apps/details?id="+Routes.APP;
+    private static final AtomicBoolean writing=new AtomicBoolean();
+    private final LinkedHashMap<String,String> names=new LinkedHashMap<>();
+    private Watchlists lists;
+    private final HashMap<String,String> keywords=new HashMap<>(),year=new HashMap<>(),english=new HashMap<>();
+
+    private boolean selecting,unseenOnly;
+    private String query="";
+    private SharedPreferences prefs;
+    private LinearLayout root,bar,body;
+    private FrameLayout stage;
+    private ScrollView scroll;
+    private int tab;
+    private boolean live;
+    private TextView clock;
+    private String installed;
+    private final Handler timer=new Handler(Looper.getMainLooper());
+    private final Runnable pulse=new Runnable(){
+        @Override public void run(){
+            if(tab!=1||clock==null||!live)return;
+            if(!SleepTimer.active(MainActivity.this)){render();return;}
+            long sec=(SleepTimer.remaining(MainActivity.this)+999)/1000;
+            clock.setText(sec==0?"00:00":format(sec));
+            timer.postDelayed(this,1000);
+        }
+    };
+    private static String format(long sec){return String.format(Locale.US,"%02d:%02d",sec/60,sec%60);}
+    @Override protected void onCreate(Bundle state){
+        super.onCreate(state);
+        display=Typeface.createFromAsset(getAssets(),"fonts/display.ttf");
+        medium=Typeface.createFromAsset(getAssets(),"fonts/Tajawal-Medium.ttf");
+        boldFace=Typeface.createFromAsset(getAssets(),"fonts/Tajawal-Bold.ttf");
+        heavy=Typeface.createFromAsset(getAssets(),"fonts/Tajawal-ExtraBold.ttf");
+        prefs=getSharedPreferences("local_plus",MODE_PRIVATE);
+        prefs.registerOnSharedPreferenceChangeListener(noteChanged);
+        lists=new Watchlists(this);
+        try(BufferedReader r=new BufferedReader(new InputStreamReader(getAssets().open("titles.tsv"),"UTF-8"))){
+            String line;
+            while((line=r.readLine())!=null){String[] f=line.split("\t",-1);if(f.length>=6){
+                names.put(f[0],f[2].isEmpty()?f[1]:f[2]);english.put(f[0],f[1]);
+                keywords.put(f[0],Routes.normalize(f[1]+" "+f[2]+" "+f[0]));
+                year.put(f[0],f[4]);
+            }}
+        }catch(IOException ignored){}
+        getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root=col();root.setBackgroundColor(BASE);
+        if(Build.VERSION.SDK_INT>=30){
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((v,in)->{
+                Insets b=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+                v.setPadding(b.left,b.top,b.right,b.bottom);return WindowInsets.CONSUMED;
+            });
+        }
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout wide=col();add(root,wide,screen()>600?546:W,W);
+        stage=add(wide,frame(),W,0,1);
+        add(wide,new View(this),W,1).setBackgroundColor(0xff252530);
+        bar=add(wide,row(),W,66);bar.setBackgroundColor(0xff101018);
+        setContentView(root);
+        if(state!=null){tab=state.getInt("tab",0);selecting=state.getBoolean("selecting");query=state.getString("query","");unseenOnly=state.getBoolean("unseen");}
+        installed=PackageArchive.version(this);
+        render();
+        if(state==null)receive(getIntent());
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        String v=PackageArchive.version(this);
+        int top=scroll==null?0:scroll.getScrollY();
+        if(!Objects.equals(v,installed)||tab==1||tab==2){
+            installed=v;render();
+            ScrollView old=scroll;
+            if(top>0)old.post(()->old.scrollTo(0,top));
+        }
+    }
+    private final SharedPreferences.OnSharedPreferenceChangeListener noteChanged=(store,key)->{
+        if("status".equals(key)&&tab==2&&!isDestroyed()&&!writing.get())render();
+    };
+    @Override protected void onDestroy(){
+        prefs.unregisterOnSharedPreferenceChangeListener(noteChanged);
+        timer.removeCallbacks(pulse);super.onDestroy();
+    }
+    @Override protected void onPause(){timer.removeCallbacks(pulse);super.onPause();}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putBoolean("selecting",selecting);b.putString("query",query);b.putBoolean("unseen",unseenOnly);}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);receive(i);}
+    @Override public void onBackPressed(){if(selecting){finishSearch();}else if(tab!=0){tab=0;render();}else super.onBackPressed();}
+    private void receive(Intent i){
+        if(i==null||!Intent.ACTION_SEND.equals(i.getAction()))return;
+        CharSequence content;
+        try{content=i.getCharSequenceExtra(Intent.EXTRA_TEXT);}catch(RuntimeException ex){content=null;}
+        String id=content==null||content.length()>8192?null:Routes.sharedId(content.toString());
+        tab=0;selecting=false;query="";render();
+        if(id!=null)addToList(id);
+        else if(content!=null&&content.length()<=64000&&parseLinks(content.toString()).size()>1)importList(content.toString());
+        else toast("شارك رابط فيلم أو مسلسل من Netflix.");
+    }
+    private void render(){
+        timer.removeCallbacks(pulse);bar.removeAllViews();stage.removeAllViews();
+        clock=null;live=false;
+        String[] labels={"قوائمي","مؤقت النوم","التطبيق"};
+        String[] icons={"save","clock","archive"};
+        for(int i=0;i<labels.length;i++){
+            final int n=i;
+            boolean selected=i==tab;
+            int color=selected?0xffff4867:MUTED;
+            LinearLayout item=col();item.setGravity(CENTER);
+            add(item,glyph(icons[i],color),23,23);gap(item,4);
+            TextView caption=one(labels[i],14,color,true);caption.setGravity(CENTER);
+            add(item,caption,W,21);item.setSelected(selected);
+            act(item,labels[i],()->{hideKeyboard();selecting=false;tab=n;render();});
+            add(bar,item,0,W,1);
+        }
+        scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
+        body=col();pad(body,17,0,17,24);scroll.addView(body,new ScrollView.LayoutParams(W,H));
+        put(stage,scroll,W,W,Gravity.TOP);
+        LinearLayout head=row();
+        TextView mark=brand("MINAFLIX",30,WHITE);
+        LinearLayout lockup=row();lockup.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        add(lockup,mark,H,44);gap(lockup,3);add(lockup,glyph("plus",RED),23,23);
+        add(head,lockup,H,42);flex(head);
+        if(tab==0&&!selecting){
+            LinearLayout quick=button("قائمة جديدة","plus",WHITE,0xff262431,12,14,()->nameList(false));add(head,quick,122,40);gap(head,4);
+        }
+        if(tab==0)add(head,iconButton("refresh","تحديث التطبيق",WHITE,CLEAR,this::updates),45,46);
+        else add(head,iconButton("info","عن Plus",MUTED,CLEAR,this::about),45,46);
+        add(body,head,W,65);
+        if(!selecting){adapter=null;pickerCount=null;}
+        if(tab==1)watch();
+        else if(tab==0){if(selecting)picker();else library();}
+        else archive();
+    }
+    private TextView copy(String msg){
+        TextView v=text(msg,15,MUTED,false);v.setLineSpacing(dp(3),1.07f);
+        v.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);return v;
+    }
+    private void about(){
+        new AlertDialog.Builder(this).setTitle("MinaFlix Plus")
+            .setMessage("إضافة شخصية مستقلة. المشاهدة وتنزيل الأفلام في Netflix. كل القوائم على جهازك. التطبيق ما بيطلبش كلمة السر وما بيقرأش الإشعارات. مؤقت النوم يرسل أمر إيقاف مؤقت للوسائط النشطة، حتى لو كانت في تطبيق تاني.")
+            .setPositiveButton("تمام",null).show();
+    }
+    private void rowAction(String title,String hint,String icon,Runnable r){
+        LinearLayout line=row();
+        FrameLayout emblem=frame();emblem.setBackground(shape(0xff232330,12,0));put(emblem,glyph(icon,0xffe2dff1),23,23,CENTER);
+        add(line,emblem,42,42);gap(line,12);
+        LinearLayout caption=col();add(caption,text(title,17,WHITE,true),W,H);gap(caption,4);
+        if(!hint.isEmpty())add(caption,copy(hint),W,H);
+        add(line,caption,0,H,1);gap(line,6);add(line,glyph("left",MUTED),19,19);
+        pad(line,1,14);act(line,title,r);add(body,line,W,H);
+    }
+    private void line(){add(body,new View(this),W,1).setBackgroundColor(0xff262635);}
+    private boolean send(Intent intent){
+        if(intent==null)return false;
+        try{startActivity(intent);return true;}catch(RuntimeException e){return false;}
+    }
+    private void openStore(){
+        Uri uri=Uri.parse(STORE);
+        if(!send(new Intent(Intent.ACTION_VIEW,uri).setPackage("com.android.vending"))&&!send(new Intent(Intent.ACTION_VIEW,uri)))
+            toast("افتح Google Play وابحث عن Netflix.");
+    }
+    private void netflix(){
+        if(installed==null){openStore();return;}
+        if(!send(getPackageManager().getLaunchIntentForPackage(Routes.APP)))
+            new AlertDialog.Builder(this).setMessage("تعذّر فتح Netflix. افتحه مباشرة من قائمة التطبيقات أو راجع تحديثه في المتجر.")
+                .setPositiveButton("المتجر",(d,w)->openStore()).setNegativeButton("إغلاق",null).show();
+    }
+    private void watch(){
+        int duration=SleepTimer.preset(this);
+        live=SleepTimer.active(this);
+        boolean precise=SleepTimer.precise(this);
+        LinearLayout card=col();card.setBackground(shape(CARD,24,0));card.setClipToOutline(true);
+        FrameLayout sky=frame();
+        put(sky,new Twilight(this,live),W,W,CENTER);
+        LinearLayout words=col();pad(words,21,23,21,0);
+        TextView name=text(live?"المتبقّي":"مؤقت النوم",21,WHITE,true);
+        name.setShadowLayer(5,0,1,0x80000000);add(words,name,H,31);
+        long seconds=live?(SleepTimer.remaining(this)+999)/1000:duration*60L;
+        clock=brand(format(seconds),73,WHITE);clock.setLetterSpacing(.01f);
+        clock.setShadowLayer(8,0,2,0x33000000);add(words,clock,H,88);
+        put(sky,words,W,H,Gravity.TOP);
+        add(card,sky,W,screen()<344?191:212);
+        LinearLayout controls=col();pad(controls,15,1,15,16);
+        if(!live){
+            LinearLayout chips=row();
+            for(int n:new int[]{15,30,45,60,90}){
+                if(n!=15)gap(chips,6);
+                boolean chosen=n==duration;
+                TextView c=one(n+" د",15,WHITE,true);c.setGravity(CENTER);
+                c.setAutoSizeTextTypeUniformWithConfiguration(11,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                c.setBackground(shape(chosen?0xff582035:0xff262633,12,chosen?RED:0xff373746));c.setSelected(chosen);
+                act(c,n+" دقيقة",()->{SleepTimer.setPreset(this,n);render();});add(chips,c,0,44,1);
+            }
+            add(controls,chips,W,H);
+        }else{
+            TextView status=text(seconds==0?"في انتظار أندرويد":(precise?"المؤقت شغّال":"وقت الإيقاف تقريبي"),16,GREEN,true);
+            status.setGravity(CENTER);add(controls,status,W,44);
+        }
+        gap(controls,13);
+        add(controls,button(live?"إلغاء المؤقت":"ابدأ المؤقت",live?"close":"clock",WHITE,live?0xff383848:ACCENT,13,17,()->{
+            if(SleepTimer.active(this))SleepTimer.cancel(this);
+            else if(!SleepTimer.start(this,SleepTimer.preset(this)))toast("تعذّر بدء المؤقت.");
+            render();
+        }),W,51);
+        add(card,controls,W,H);add(body,card,W,H);gap(body,14);
+        add(body,copy("لما الوقت يخلص، هنطلب إيقاف الوسائط مؤقتًا. ده ممكن يوقف تطبيق تاني لو هو اللي شغّال."),W,H);
+        gap(body,16);
+        add(body,button(installed==null?"Netflix على Google Play":"افتح Netflix",installed==null?"arrow":"play",BASE,WHITE,13,17,this::netflix),W,50);
+        gap(body,13);
+        if(!precise&&Build.VERSION.SDK_INT>=31){
+            rowAction("التوقيت تقريبي","السماح بالتوقيت الدقيق اختياري. فعّله قبل بدء المؤقت.","clock",()->{
+                if(!send(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName()))))
+                    toast("افتح صلاحية المنبّهات والتذكيرات من إعدادات أندرويد.");
+            });line();
+        }
+        rowAction("زر في الإعدادات السريعة","شغّل المؤقت أو الغيه من غير ما تسيب الفيلم.","tiles",this::tile);
+        line();rowAction("جرّب الإيقاف دلوقتي","يرسل أمر إيقاف مؤقت للمشغّل النشط.","pause",()->toast(SleepTimer.pauseNow(this)?"تم إرسال الطلب للمشغّل.":"تعذّر إرسال الطلب."));
+        if(live)timer.postDelayed(pulse,1000);
+    }
+    private void tile(){
+        if(Build.VERSION.SDK_INT>=33)try{
+            getSystemService(StatusBarManager.class).requestAddTileService(new ComponentName(this,SleepTile.class),"مؤقت النوم",Icon.createWithResource(this,R.drawable.timer),getMainExecutor(),r->{
+                if(r==StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED||r==StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED)
+                    toast("الزر موجود في الإعدادات السريعة.");
+                else if(r!=StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED)tileHelp();
+            });return;
+        }catch(RuntimeException ignored){}
+        tileHelp();
+    }
+    private void tileHelp(){
+        new AlertDialog.Builder(this).setTitle("إضافة زر المؤقت")
+            .setMessage("اسحب لوحة الإعدادات السريعة من أعلى الشاشة. افتح تعديل الأزرار، ودور على «مؤقت مينا» أو «مؤقت النوم» واسحبه للأزرار الظاهرة.")
+            .setPositiveButton("تمام",null).show();
+    }
+    private void updates(){startActivity(new Intent(this,UpdateActivity.class));}
+    private void archive(){
+        add(body,text("تحديث التطبيق",26,WHITE,true),W,H);gap(body,10);
+        String build="";
+        try{build=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
+        add(body,copy("MinaFlix Plus  ·  "+build),W,H);gap(body,13);
+        add(body,button("التحقق من التحديثات","refresh",WHITE,ACCENT,13,17,this::updates),W,51);gap(body,11);
+        add(body,copy("هنراجع آخر إصدار موقّع على GitHub. قوائمك بتفضل على الجهاز بعد التحديث."),W,H);
+        gap(body,18);line();gap(body,22);
+        add(body,text("نسخة من Netflix",21,WHITE,true),W,H);gap(body,10);
+        add(body,copy("احفظ نسخة من ملفات تثبيت Netflix المتاحة على الجهاز، من غير تغيير التطبيق."),W,H);
+        gap(body,20);
+        LinearLayout card=col();card.setBackground(shape(CARD,19,LINE));pad(card,18,18);
+        LinearLayout top=row();FrameLayout box=frame();box.setBackground(shape(0xff462031,15,0));
+        put(box,glyph("archive",0xffff6a81),28,28,CENTER);add(top,box,54,54);gap(top,13);
+        LinearLayout meta=col();add(meta,brand("NETFLIX",27,WHITE),H,33);
+        add(meta,text(installed==null?"مش متثبّت أو غير متاح":"الإصدار "+installed,15,installed==null?MUTED:GREEN,true),W,H);
+        add(top,meta,0,H,1);add(card,top,W,H);gap(card,18);
+        add(card,button(installed==null?"Netflix على Google Play":writing.get()?"جاري الحفظ…":"احفظ نسخة ZIP",
+           installed==null?"arrow":"offline",WHITE,ACCENT,12,16,()->{if(installed==null)openStore();else savePackage();}),W,49);
+        String note=prefs.getString("status","");
+        if(writing.get())note="الحفظ شغّال. استنى رسالة الاكتمال.";
+        if(!note.isEmpty()){gap(card,10);add(card,copy(note),W,H);}
+        add(body,card,W,H);gap(body,26);add(body,text("إيه اللي بيتحفظ؟",20,WHITE,true),W,H);gap(body,10);
+        add(body,copy("الملف الأساسي وأجزاء التثبيت المقروءة، ومعلومات الإصدار وبصمات الملفات. احتفظ بالنسخة لنفسك. ملف ZIP مش مُثبّت مباشر."),W,H);gap(body,18);line();gap(body,18);
+        add(body,text("حسابك وأفلامك",19,WHITE,true),W,H);gap(body,9);
+        add(body,copy("النسخة ما فيهاش تسجيل الدخول أو التنزيلات أو قوائم Plus. تنزيل الأفلام ومشاهدتها من تطبيق Netflix."),W,H);
+    }
+    private void savePackage(){
+        if(writing.get())return;
+        Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"Netflix-APK-"+System.currentTimeMillis()+".zip");
+        try{startActivityForResult(i,CREATE_ZIP);}catch(RuntimeException e){toast("تعذّر فتح اختيار مكان الحفظ.");}
+    }
+    @Override protected void onActivityResult(int code,int result,Intent data){
+        super.onActivityResult(code,result,data);
+        if(code!=CREATE_ZIP||result!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();
+        if(!"content".equals(uri.getScheme())||!writing.compareAndSet(false,true))return;
+        Context app=getApplicationContext();
+        prefs.edit().putString("status","الحفظ ما اكتملش. تجنّب استخدام أي ملف ناقص.").apply();
+        render();
+        new Thread(()->{
+            String message;
+            try{int count=PackageArchive.export(app,uri);message="تم حفظ نسخة ZIP. عدد ملفات التثبيت "+count+".";}
+            catch(IOException|RuntimeException e){message="تعذّر الحفظ. تأكد من المساحة وإتاحة ملفات التثبيت، واحذف أي نسخة ناقصة.";}
+            final String note=message;
+            prefs.edit().putString("status",note).apply();writing.set(false);
+            new Handler(Looper.getMainLooper()).post(()->{
+                if(!isDestroyed()&&!isFinishing()){toast(note);if(tab==2)render();}
+            });
+        },"MinaPlusBackup").start();
+    }
+    private String label(String id){
+        String name=lists.label(id);
+        return name.isEmpty()?names.getOrDefault(id,"Netflix · "+id):name;
+    }
+    private void hideKeyboard(){
+        View v=getCurrentFocus();
+        if(v!=null){getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(v.getWindowToken(),0);v.clearFocus();}
+    }
+    private EditText field(String prompt){
+        EditText t=new EditText(this);t.setSingleLine();t.setHint(prompt);t.setTextColor(WHITE);t.setHintTextColor(MUTED);
+        t.setTypeface(medium);t.setTextSize(16);t.setGravity(MID|START);t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
+        t.setBackground(shape(PANEL,12,LINE));pad(t,12,1);return t;
+    }
+    private void nameList(boolean rename){
+        EditText entry=field("مثلاً أفلام الويك إند");
+        if(rename){entry.setText(lists.active());entry.selectAll();}
+        LinearLayout panel=col();pad(panel,20,14);add(panel,entry,W,54);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle(rename?"تعديل اسم القائمة":"قائمة جديدة")
+                .setView(panel).setPositiveButton(rename?"حفظ":"إنشاء",null).setNegativeButton("إلغاء",null).show();
+        d.getButton(-1).setOnClickListener(v->{
+            String s=entry.getText().toString();
+            if(rename?lists.rename(s):lists.create(s)){unseenOnly=false;d.dismiss();render();}
+            else entry.setError("اختار اسم مختلف من ١ إلى ٣٢ حرف.");
+        });
+        entry.requestFocus();
+        d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+    }
+    private void addToList(String id){
+        LinearLayout panel=col();pad(panel,20,12);
+        EditText entry=field("اسم الفيلم أو المسلسل");
+        entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});
+        entry.setText(label(id));entry.selectAll();
+        add(panel,entry,W,51);gap(panel,14);
+        add(panel,copy("اختار القائمة اللي هتحفظ فيها العنوان."),W,H);gap(panel,10);
+        ArrayList<String> options=lists.lists();
+        options.remove(lists.active());options.add(0,lists.active());
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("إضافة لقائمة").setView(scroller(panel)).setNegativeButton("إلغاء",null).create();
+        for(String s:options){
+            add(panel,button(s,"save",WHITE,s.equals(lists.active())?ACCENT:PANEL,10,15,()->{
+                lists.select(s);
+                boolean ok=lists.add(id,entry.getText().toString().trim());
+                toast(ok?"اتضاف إلى "+s:"موجود في القائمة دي.");
+                unseenOnly=false;dialog.dismiss();finishSearch();
+            }),W,48);gap(panel,7);
+        }
+        EditText fresh=field("أو اكتب اسم قائمة جديدة");add(panel,fresh,W,48);gap(panel,7);
+        add(panel,button("أنشئ القائمة وأضف العنوان","plus",WHITE,PANEL,10,15,()->{
+            if(!lists.create(fresh.getText().toString())){fresh.setError("اكتب اسم جديد من ١ إلى ٣٢ حرف.");return;}
+            lists.add(id,entry.getText().toString().trim());unseenOnly=false;dialog.dismiss();finishSearch();
+        }),W,48);
+        dialog.show();
+    }
+    private ScrollView scroller(View inner){
+        ScrollView sv=new ScrollView(this);
+        sv.addView(inner,new ScrollView.LayoutParams(W,H));return sv;
+    }
+    private LinkedHashSet<String> parseLinks(String source){
+        LinkedHashSet<String> good=new LinkedHashSet<>();
+        for(String raw:source.split("\n")){
+            String line=raw.trim();
+            if(!line.contains("://")||line.length()>4096)continue;
+            String id=Routes.sharedId(line);
+            if(id!=null)good.add(id);
+        }
+        return good;
+    }
+    private void importList(String source){
+        LinearLayout panel=col();pad(panel,20,12);
+        add(panel,copy("الصق رابط Netflix لكل فيلم في سطر لوحده. هنتجاهل الروابط المكررة وأي نص تاني."),W,H);gap(panel,9);
+        EditText links=field("https://www.netflix.com/title/…");
+        links.setSingleLine(false);links.setMinLines(3);links.setMaxLines(5);
+        links.setGravity(Gravity.TOP|Gravity.LEFT);links.setTextDirection(View.TEXT_DIRECTION_LTR);
+        links.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64000)});
+        pad(links,10,10);add(panel,links,W,126);gap(panel,10);
+        TextView result=copy("");add(panel,result,W,H);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("إضافة روابط إلى «"+lists.active()+"»")
+            .setView(scroller(panel)).setPositiveButton("إضافة",null).setNegativeButton("إلغاء",null).show();
+        Button confirm=dialog.getButton(-1);confirm.setEnabled(false);
+        links.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence value,int start,int count,int after){}
+            public void onTextChanged(CharSequence value,int start,int before,int count){}
+            public void afterTextChanged(Editable edit){
+                LinkedHashSet<String> ids=parseLinks(edit.toString());ids.removeAll(new HashSet<>(lists.ids()));
+                confirm.setEnabled(!ids.isEmpty());
+                result.setText(ids.isEmpty()?"مفيش روابط جديدة.":"عدد العناوين الجديدة "+ids.size());
+            }
+        });
+        links.setText(source);
+        confirm.setOnClickListener(v->{
+            int count=lists.addMany(parseLinks(links.getText().toString()));unseenOnly=false;
+            dialog.dismiss();render();toast("تمت إضافة "+count+" عنوان.");
+        });
+    }
+    private void manage(){
+        ArrayList<String> choices=new ArrayList<>();
+        choices.add("إضافة روابط دفعة واحدة");
+        choices.add("تعديل الاسم");
+        if(!lists.ids().isEmpty())choices.add("مشاركة القائمة");
+        if(lists.lists().size()>1)choices.add("حذف القائمة");
+        new AlertDialog.Builder(this).setTitle(lists.active()).setItems(choices.toArray(new String[0]),(d,k)->{
+            String op=choices.get(k);
+            if(op.equals("إضافة روابط دفعة واحدة"))importList("");
+            else if(op.equals("تعديل الاسم"))nameList(true);
+            else if(op.equals("مشاركة القائمة")){
+                StringBuilder b=new StringBuilder(lists.active());
+                for(String id:lists.ids())b.append("\n\n").append(label(id)).append("\n").append(Routes.title(id));
+                if(!send(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,b.toString()),"مشاركة القائمة")))toast("تعذّرت المشاركة.");
+            }else{
+                String current=lists.active();
+                new AlertDialog.Builder(this).setTitle("حذف «"+current+"»؟")
+                .setMessage("هيتم مسح القائمة دي من Plus بس. مش هيتغيّر أي شيء في Netflix.")
+                .setPositiveButton("حذف",(p,i)->{if(current.equals(lists.active()))lists.delete();unseenOnly=false;render();})
+                .setNegativeButton("إلغاء",null).show();
+            }
+        }).show();
+    }
+    private void openTitle(String id){
+        Uri uri=Uri.parse(Routes.title(id));
+        if(send(new Intent(Intent.ACTION_VIEW,uri).setPackage(Routes.APP)))return;
+        new AlertDialog.Builder(this).setTitle(label(id)).setMessage("تطبيق Netflix ما استقبلش الرابط. تقدر تفتحه في المتصفح أو تنسخ الاسم للبحث.")
+            .setPositiveButton("المتصفح",(d,w)->{if(!send(new Intent(Intent.ACTION_VIEW,uri)))toast("مفيش متصفح متاح.");})
+            .setNeutralButton("نسخ الاسم",(d,w)->getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Netflix",english.getOrDefault(id,label(id)))))
+            .setNegativeButton("إلغاء",null).show();
+    }
+    private void remove(String id){
+        String group=lists.active();
+        new AlertDialog.Builder(this).setTitle("إزالة «"+label(id)+"»؟").setMessage("من قائمة "+group+" بس.")
+            .setPositiveButton("إزالة",(d,w)->{if(group.equals(lists.active()))lists.remove(id);render();})
+            .setNegativeButton("إلغاء",null).show();
+    }
+    private void library(){
+        LinearLayout heading=row();add(heading,text("قوائمي",27,WHITE,true),0,H,1);
+        add(heading,iconButton("search","بحث وإضافة",WHITE,CLEAR,this::search),45,44);
+        add(heading,iconButton("more","خيارات القائمة",WHITE,PANEL,this::manage),44,44);
+        add(body,heading,W,52);gap(body,9);
+        HorizontalScrollView strip=strip();LinearLayout filters=row();strip.addView(filters,new HorizontalScrollView.LayoutParams(H,H));
+        for(String name:lists.lists()){
+            boolean selected=lists.active().equals(name);
+            TextView item=one(name,16,selected?WHITE:MUTED,true);item.setGravity(CENTER);pad(item,18,1);item.setMaxWidth(dp(224));
+            item.setBackground(shape(selected?0xff501627:PANEL,30,selected?RED:LINE));
+            act(item,"قائمة "+name,()->{lists.select(name);unseenOnly=false;render();});item.setSelected(selected);
+            add(filters,item,H,42);gap(filters,8);
+            if(selected)strip.post(()->strip.scrollTo(item.getLeft()-dp(8),0));
+        }
+        add(body,strip,W,44);gap(body,16);
+        ArrayList<String> ids=lists.ids();
+        if(ids.isEmpty()){
+            FrameLayout banner=frame();clip(banner,19);
+            Art feature=image("banners/81307099.webp",.86f);
+            feature.setScaleX(-1f);put(banner,feature,W,W,CENTER);
+            View veil=new View(this);veil.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,new int[]{0xff151420,0xf0151420,0x4d0d0b14,0x080d0b14}));
+            put(banner,veil,W,W,CENTER);
+            LinearLayout message=col();pad(message,17,10);
+            add(message,text("أول فيلم في قائمتك",screen()<345?18:20,WHITE,true),W,H);gap(message,7);
+            add(message,copy("اختار من المكتبة أو شارك رابط من Netflix."),W,H);gap(message,11);
+            add(message,button("أضف فيلم","plus",WHITE,ACCENT,12,16,this::search),139,47);
+            put(banner,message,Math.max(201,Math.min(268,screen()*60/100)),H,Gravity.CENTER_VERTICAL|START);
+            add(body,banner,W,196);gap(body,20);
+            LinearLayout title=row();
+            add(title,text("اختيارات ليك",19,WHITE,true),0,H,1);
+            add(title,button("الكل","left",MUTED,CLEAR,10,15,this::search),75,44);add(body,title,W,47);
+            ArrayList<String> picks=new ArrayList<>(names.keySet());
+            List<String> featured=Arrays.asList("81098494","81231974","81160697");
+            picks.removeAll(featured);picks.addAll(0,featured);
+            for(int n=0;n<6;n+=3){
+                LinearLayout line=row();for(int j=0;j<3;j++){
+                    if(j>0)gap(line,9);add(line,poster(picks.get(n+j),false),0,H,1);
+                }
+                add(body,line,W,H);gap(body,9);
+            }
+        }else{
+            int count=0;for(String id:ids)if(lists.seen(id))count++;
+            LinearLayout actions=row();add(actions,button("أضف فيلم","plus",WHITE,ACCENT,11,16,this::search),0,48,1);
+            gap(actions,10);
+            add(actions,button(unseenOnly?"عرض الكل":"لسه ما شفتهاش",unseenOnly?"check":null,WHITE,PANEL,11,15,()->{unseenOnly=!unseenOnly;render();}),0,48,1);
+            add(body,actions,W,H);gap(body,14);
+            add(body,copy("شفت "+count+" من "+ids.size()+"   ·   ضغطة مطوّلة للإضافة لقائمة تانية"),W,H);gap(body,8);
+            ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(ids.size());progress.setProgress(count);
+            add(body,progress,W,7);gap(body,10);
+            int shown=0;
+            for(String id:ids){
+                if(unseenOnly&&lists.seen(id))continue;
+                if(++shown>visibleLimit){add(body,button("عرض المزيد","plus",WHITE,PANEL,11,16,()->{visibleLimit+=30;keepPosition();}),W,50);break;}
+                addSaved(id);
+            }
+            if(shown==0){gap(body,20);add(body,copy("شفت كل اللي في القائمة دي."),W,H);}
+        }
+    }
+    private int visibleLimit=30;
+    private void keepPosition(){int top=scroll.getScrollY();render();ScrollView target=scroll;target.post(()->target.scrollTo(0,top));}
+    private void addSaved(String id){
+        LinearLayout r=row();pad(r,0,11);
+        if(names.containsKey(id)){
+            View img=image("img/"+id+".webp",.5f);clip(img,11);add(r,img,80,113);
+        }else{
+            FrameLayout tile=frame();clip(tile,11);put(tile,glyph("play",RED),30,30,CENTER);add(r,tile,80,113);
+        }
+        gap(r,13);
+        LinearLayout meta=col();TextView name=text(label(id),18,WHITE,true);name.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);add(meta,name,W,H);gap(meta,5);
+        TextView title=one(english.getOrDefault(id,"Netflix")+"  ·  "+year.getOrDefault(id,id),13,MUTED,false);
+        title.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);add(meta,title,W,21);gap(meta,7);
+        boolean watched=lists.seen(id);
+        LinearLayout seen=button(watched?"شُفته":"علّم كمُشاهد",watched?"check":"plus",watched?GREEN:WHITE,PANEL,10,14,()->{lists.setSeen(id,!watched);keepPosition();});
+        seen.setContentDescription((watched?"إلغاء المشاهدة ":"تمت المشاهدة ")+id);add(meta,seen,Math.min(142,screen()-184),42);
+        add(r,meta,0,H,1);
+        LinearLayout actions=col();
+        add(actions,iconButton("close","إزالة "+id,MUTED,CLEAR,()->remove(id)),43,46);gap(actions,10);
+        add(actions,iconButton("play","افتح "+id+" في Netflix",WHITE,ACCENT,()->openTitle(id)),43,43);
+        add(r,actions,43,H);act(r,"فتح "+label(id),()->openTitle(id));
+        r.setOnLongClickListener(v->{addToList(id);return true;});
+        add(body,r,W,H);line();
+    }
+    private void search(){selecting=true;query="";render();}
+    private void finishSearch(){hideKeyboard();selecting=false;query="";render();}
+    private LinearLayout poster(String id,boolean multi){
+        LinearLayout tile=col();FrameLayout wrap=frame();clip(wrap,12);
+        put(wrap,image("img/"+id+".webp",.5f),W,W,CENTER);
+        put(wrap,gradient(0,0x13000000,0x90000000),W,68,Gravity.BOTTOM);
+        FrameLayout host=frame();pad(host,6,6);FrameLayout mark=frame();
+        boolean saved=lists.contains(id);
+        mark.setBackground(shape(saved?ACCENT:0xdc12131d,25,saved?ACCENT:0x9affffff));
+        put(mark,glyph(saved?"check":"plus",WHITE),21,21,CENTER);put(host,mark,33,33,CENTER);
+        put(wrap,host,H,H,Gravity.BOTTOM|START);
+        add(tile,wrap,W,clamp(119,(int)((Math.min(546,screen())-52)*.46f),226));
+        TextView t=one(label(id),14,WHITE,true);t.setGravity(CENTER);add(tile,t,W,32);
+        act(tile,(saved?"محفوظ ":"إضافة ")+id+" "+label(id),()->{
+            if(lists.contains(id)){toast("موجود في «"+lists.active()+"».");return;}
+            lists.add(id,"");unseenOnly=false;
+            if(multi){if(adapter!=null)adapter.notifyDataSetChanged();refreshCount();}
+            else render();
+            toast("اتضاف إلى "+lists.active());
+        });
+        return tile;
+    }
+    private BaseAdapter adapter;
+    private TextView pickerCount;
+    private void refreshCount(){pickerCount.setText(lists.active()+"  ·  "+lists.ids().size()+" محفوظ");}
+    private void picker(){
+        stage.removeAllViews();LinearLayout pane=col();pad(pane,16,9,16,0);put(stage,pane,W,W,Gravity.TOP);
+        LinearLayout head=row();
+        add(head,iconButton("back","رجوع",WHITE,CLEAR,this::finishSearch),44,45);
+        pickerCount=one("",18,WHITE,true);refreshCount();add(head,pickerCount,0,47,1);
+        add(head,button("تم","check",WHITE,ACCENT,15,16,this::finishSearch),78,42);add(pane,head,W,50);gap(pane,11);
+        EditText q=field("اسم فيلم أو رابط Netflix");q.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2048)});
+        q.setText(query);q.setSelection(query.length());q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        q.setOnEditorActionListener((t,action,e)->{hideKeyboard();return true;});add(pane,q,W,52);gap(pane,11);
+        TextView result=one("",15,MUTED,true);add(pane,result,W,31);
+        LinearLayout link=col();add(pane,link,W,H);
+        ArrayList<String> hits=new ArrayList<>();
+        GridView grid=new GridView(this);grid.setNumColumns(3);grid.setHorizontalSpacing(dp(8));grid.setVerticalSpacing(dp(9));
+        grid.setVerticalScrollBarEnabled(false);
+        adapter=new BaseAdapter(){
+            public int getCount(){return hits.size();}
+            public String getItem(int i){return hits.get(i);}
+            public long getItemId(int i){return Long.parseLong(getItem(i));}
+            public View getView(int i,View old,ViewGroup group){return poster(getItem(i),true);}
+        };
+        grid.setAdapter(adapter);add(pane,grid,W,0,1);
+        Runnable filter=()->{
+            hits.clear();link.removeAllViews();
+            String exact=Routes.sharedId(query),needle=Routes.normalize(query);
+            if(exact!=null&&!names.containsKey(exact)){
+                result.setText("عنوان على Netflix برقم "+exact);
+                add(link,button("سمّي العنوان واحفظه","plus",WHITE,ACCENT,13,16,()->addToList(exact)),W,51);
+            }else{
+                for(String id:names.keySet())if(exact!=null?exact.equals(id):keywords.get(id).contains(needle))hits.add(id);
+                result.setText(hits.isEmpty()?"جرّب اسم تاني أو الصق رابط العنوان.":hits.size()+" عنوان   ·   اضغط على الغلاف للإضافة");
+            }
+            adapter.notifyDataSetChanged();grid.setSelection(0);
+        };
+        q.addTextChangedListener(new TextWatcher(){
+            public void afterTextChanged(Editable v){}
+            public void beforeTextChanged(CharSequence v,int i,int n,int m){}
+            public void onTextChanged(CharSequence v,int i,int n,int m){query=v.toString();filter.run();}
+        });filter.run();
+    }
+}
