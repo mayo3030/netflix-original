@@ -21,7 +21,7 @@ else
  compiler=(javac --release 8)
 fi
 "${compiler[@]}" -proc:none -encoding UTF-8 -classpath "$cp" -d "$CLASSES" *.java
-suite=(PlusTest OfflineScreenTest com.minaflix.updatable.OfflineFilesTest DirectRoutesTest PlaybackTest com.minaflix.updatable.PlayerHandoffTest TimerTest ArchiveTest WatchlistsTest UpdateTest ReleaseTest com.minaflix.updatable.ArchiveFlagsTest)
+suite=(PlusTest Catalog140Test ReportTest com.minaflix.updatable.OpenFilmTest OfflineScreenTest com.minaflix.updatable.OfflineFilesTest DirectRoutesTest PlaybackTest com.minaflix.updatable.PlayerHandoffTest TimerTest ArchiveTest WatchlistsTest UpdateTest ReleaseTest com.minaflix.updatable.ArchiveFlagsTest)
 if [[ "${1:-}" == "--online" ]]; then suite=(com.minaflix.updatable.OnlineCheck); fi
 if [[ "${1:-}" == "--release" ]]; then suite=(ReleaseTest); fi
 java --add-opens=java.base/java.io=ALL-UNNAMED -Djava.awt.headless=true -Xmx1400m -Dfile.encoding=UTF-8 -Drobolectric.dependency.dir="$ROBO_LIBS" -Drobolectric.offline=true -Drobolectric.usePreinstrumentedJars=false -cp "$cp" org.junit.runner.JUnitCore "${suite[@]}"

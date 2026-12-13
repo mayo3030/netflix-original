@@ -28,7 +28,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.Locale;
 
-/** Inline, foreground-only playback from the application's private video library. */
+/** Foreground playback of private files and the one explicitly requested open short. */
 final class LocalPlayer extends FrameLayout implements TextureView.SurfaceTextureListener {
     private static final int RED=0xffff2649, WHITE=0xffffffff;
     private final File file;
@@ -69,7 +69,8 @@ final class LocalPlayer extends FrameLayout implements TextureView.SurfaceTextur
     LocalPlayer(Activity activity,File file,String id,Runnable toggleFull,Runnable onError){
         super(activity);
         this.file=file;this.id=id;this.onError=onError;
-        stamp=file.length()+"-"+file.lastModified();
+        if(file==null&&!OpenFilm.ID.equals(id))throw new IllegalArgumentException("Unknown video");
+        stamp=file==null?"meridian-2016-net":file.length()+"-"+file.lastModified();
         resume=activity.getSharedPreferences("local_video_resume",Context.MODE_PRIVATE);
         if(stamp.equals(resume.getString(id+".stamp","")))position=Math.max(0,resume.getInt(id,0));
         audio=activity.getSystemService(AudioManager.class);
@@ -83,7 +84,7 @@ final class LocalPlayer extends FrameLayout implements TextureView.SurfaceTextur
         addView(loading,new LayoutParams(dp(34),dp(34),Gravity.CENTER));
 
         controls=new LinearLayout(activity);
-        video.setOnClickListener(v->{if(wanted&&controls.isShown())hideBar();else showBar();});
+        video.setOnClickListener(v->{if(!wanted)play();else if(controls.isShown())hideBar();else showBar();});
         controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setLayoutDirection(LAYOUT_DIRECTION_LTR);
         controls.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -160,13 +161,14 @@ final class LocalPlayer extends FrameLayout implements TextureView.SurfaceTextur
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture,int w,int h){
         if(closed)return;
         try{
-            if(!OfflineFiles.has(getContext(),id)||!file.getCanonicalFile().equals(OfflineFiles.file(getContext(),id).getCanonicalFile())){
+            if(file!=null&&(!OfflineFiles.has(getContext(),id)||!file.getCanonicalFile().equals(OfflineFiles.file(getContext(),id).getCanonicalFile()))){
                 fail();return;
             }
             loading.setVisibility(VISIBLE);seek.setEnabled(false);
             output=new Surface(texture);
             media=new MediaPlayer();media.setAudioAttributes(attrs);media.setSurface(output);
-            try(FileInputStream input=new FileInputStream(file)){media.setDataSource(input.getFD());}
+            if(file==null)media.setDataSource(OpenFilm.SOURCE);
+            else try(FileInputStream input=new FileInputStream(file)){media.setDataSource(input.getFD());}
             media.setOnVideoSizeChangedListener((p,x,y)->{if(media==p)fit();});
             media.setOnErrorListener((p,what,extra)->{if(media==p)fail();return true;});
             media.setOnSeekCompleteListener(p->{if(media==p)seeking=false;});

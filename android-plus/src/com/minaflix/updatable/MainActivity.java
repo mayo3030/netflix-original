@@ -24,6 +24,8 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
     private final Playback playback=new Playback(this);
     private final HashMap<String,String> keywords=new HashMap<>(),year=new HashMap<>(),english=new HashMap<>();
 
+    private final Set<String> movies=new LinkedHashSet<>(),fresh=new LinkedHashSet<>(),exclusive=new LinkedHashSet<>();
+    private int category;
     private boolean selecting,unseenOnly;
     private String query="";
     private SharedPreferences prefs;
@@ -74,6 +76,17 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
                 if("series".equals(f[3]))series.add(f[0]);
             }}
         }catch(IOException ignored){}
+        try(BufferedReader r=new BufferedReader(new InputStreamReader(getAssets().open("collections.tsv"),"UTF-8"))){
+            String line;
+            while((line=r.readLine())!=null){
+                String[] f=line.split("\t",-1);
+                if(f.length!=4||!names.containsKey(f[0]))continue;
+                movies.add(f[0]);
+                if("1".equals(f[1]))fresh.add(f[0]);
+                if("1".equals(f[2]))exclusive.add(f[0]);
+                if(!f[3].isEmpty())keywords.put(f[0],keywords.get(f[0])+" "+Routes.normalize(f[3]));
+            }
+        }catch(IOException ignored){}
         getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         root=col();root.setBackgroundColor(BASE);
         if(Build.VERSION.SDK_INT>=30){
@@ -89,7 +102,7 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         add(wide,new View(this),W,1).setBackgroundColor(0xff252530);
         bar=add(wide,row(),W,66);bar.setBackgroundColor(0xff101018);
         setContentView(root);
-        if(state!=null){tab=state.getInt("tab",0);selecting=state.getBoolean("selecting");query=state.getString("query","");unseenOnly=state.getBoolean("unseen");}
+        if(state!=null){category=clamp(0,state.getInt("category",0),3);tab=state.getInt("tab",0);selecting=state.getBoolean("selecting");query=state.getString("query","");unseenOnly=state.getBoolean("unseen");}
         installed=PackageArchive.version(this);
         render();
         if(state==null)receive(getIntent());
@@ -131,7 +144,7 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         timer.removeCallbacks(pulse);super.onDestroy();
     }
     @Override protected void onPause(){VideoImport.detach(this);if(player!=null)player.pause();timer.removeCallbacks(pulse);super.onPause();}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putBoolean("selecting",selecting);b.putString("query",query);b.putBoolean("unseen",unseenOnly);
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("category",category);b.putBoolean("selecting",selecting);b.putString("query",query);b.putBoolean("unseen",unseenOnly);
         b.putString("pending_document",pickingId);b.putString("detail",detailId);b.putBoolean("expanded",expanded);}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);receive(i);}
     @Override public void onBackPressed(){if(expanded){togglePlayer();}else if(detail!=null){leaveMovie();}else if(selecting){finishSearch();}else if(tab!=0){tab=0;render();}else super.onBackPressed();}
@@ -187,7 +200,7 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
     }
     private void about(){
         new AlertDialog.Builder(this).setTitle("MinaFlix Plus")
-            .setMessage("ملفاتك بتشتغل في Plus. مشاهدة وتنزيل أفلام الاشتراك في Netflix. كل القوائم على جهازك. التطبيق ما بيطلبش كلمة السر وما بيقرأش الإشعارات. مؤقت النوم يرسل أمر إيقاف مؤقت للوسائط النشطة، حتى لو كانت في تطبيق تاني.")
+            .setMessage("ملفاتك وفيلم Meridian بيشتغلوا داخل Plus. مشاهدة وتنزيل أفلام الاشتراك في Netflix. كل القوائم على جهازك. التطبيق ما بيطلبش كلمة السر وما بيقرأش الإشعارات. مؤقت النوم يرسل أمر إيقاف مؤقت للوسائط النشطة، حتى لو كانت في تطبيق تاني.")
             .setPositiveButton("تمام",null).show();
     }
     private void rowAction(String title,String hint,String icon,Runnable r){
@@ -508,7 +521,17 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         media.getLayoutParams().height=expanded?W:dp(mediaHeight());media.requestLayout();
         player.setExpanded(expanded);
     }
-    private void showMovie(String id,boolean autoPlay){
+    private View artwork(String id){
+        if(OpenFilm.ID.equals(id))return new TypeCover(this,id,"MERIDIAN",display);
+        if(fresh.contains(id))return new TypeCover(this,id,label(id),heavy);
+        return image("img/"+id+".webp",.5f);
+    }
+    private String subtitle(String id){
+        String en=english.getOrDefault(id,"Netflix"),date=year.getOrDefault(id,id);
+        return date.isEmpty()?en:en+"   ·   "+date;
+    }
+    private void showMovie(String id,boolean autoPlay){showMovie(id,autoPlay,false);}
+    private void showMovie(String id,boolean autoPlay,boolean online){
         hideKeyboard();closeMovie();
         detailId=id;
         for(int i=0;i<stage.getChildCount();i++)stage.getChildAt(i).setVisibility(View.INVISIBLE);
@@ -522,25 +545,28 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         add(detail,detailHead,W,63);
         boolean saved=OfflineFiles.has(this,id);
         media=frame();clip(media,17);add(detail,media,W,mediaHeight());
-        if(saved){
+        boolean stream=online&&!saved&&OpenFilm.ID.equals(id);
+        if(saved||stream){
             final FrameLayout active=media;
-            player=new LocalPlayer(this,OfflineFiles.file(this,id),id,this::togglePlayer,()->{
+            player=new LocalPlayer(this,stream?null:OfflineFiles.file(this,id),id,this::togglePlayer,()->{
                 if(active!=media||player==null)return;
                 if(expanded)togglePlayer();
                 releasePlayer();media.removeAllViews();
-                TextView msg=copy("جهازك ما قدرش يشغّل الملف ده. جرّب فيديو MP4 بتنسيق H.264.");
+                TextView msg=copy(stream?"تعذّر تشغيل النسخة الأصلية. راجع الاتصال أو اختار نسخة أخف من ملفاتك.":"جهازك ما قدرش يشغّل الملف ده. جرّب فيديو MP4 بتنسيق H.264.");
                 msg.setGravity(CENTER);pad(msg,16,5);put(media,msg,W,H,CENTER);
             });
             put(media,player,W,W,CENTER);
             if(autoPlay)player.play();
         }else{
-            if("81307099".equals(id)){
+            if(OpenFilm.ID.equals(id)||fresh.contains(id)){
+                put(media,artwork(id),W,W,CENTER);
+            }else if("81307099".equals(id)){
                 put(media,image("banners/81307099.webp",.55f),W,W,CENTER);
             }else if(names.containsKey(id)){
-                Art backdrop=image("img/"+id+".webp",.55f);
+                View backdrop=artwork(id);
                 backdrop.setAlpha(.37f);put(media,backdrop,W,W,CENTER);
                 put(media,gradient(0x88090913,0x59090913,0xde0a0a12),W,W,CENTER);
-                Art poster=image("img/"+id+".webp",.5f);
+                View poster=artwork(id);
                 clip(poster,11);put(media,poster,(mediaHeight()-16)*2/3,mediaHeight()-16,CENTER);
             }else put(media,glyph("save",MUTED),51,51,CENTER);
         }
@@ -551,9 +577,14 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         TextView heading=text(label,23,WHITE,true);
         heading.setMaxLines(2);heading.setEllipsize(TextUtils.TruncateAt.END);
         add(info,heading,W,H);gap(info,5);
-        String en=english.getOrDefault(id,"Netflix");
-        add(info,one(en+"   ·   "+year.getOrDefault(id,id),15,MUTED,false),W,24);gap(info,13);
+        add(info,one(OpenFilm.ID.equals(id)?"Meridian   ·   2016   ·   11:59   ·   English":subtitle(id),15,MUTED,false),W,24);gap(info,13);
         importBox=col();
+        if(OpenFilm.ID.equals(id)){
+            add(info,importBox,W,H);gap(info,14);
+            add(info,copy("فيلم قصير من مكتبة Netflix المفتوحة. الحفظ هنا بيحتاج إنترنت مرة واحدة. تقدر تشغّله بعد كده من «أوفلاين»."),W,H);gap(info,11);
+            add(info,button("عن الفيلم والترخيص","info",WHITE,PANEL,12,15,this::credit),W,46);
+            refreshImport();return;
+        }
         if(saved){add(info,importBox,W,H);gap(info,16);}
         boolean episodes=series.contains(id);
         add(info,button(episodes?"الحلقات على Netflix":"مشاهدة على Netflix","arrow",WHITE,ACCENT,14,17,
@@ -566,6 +597,28 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         gap(info,12);
         add(info,button("صورة في صورة","pip",MUTED,CLEAR,10,15,this::floatingHelp),W,44);
         refreshImport();
+    }
+    private void credit(){
+        new AlertDialog.Builder(this).setTitle("Meridian · Netflix Open Content")
+            .setMessage("© Netflix Inc. 2016\nCC BY-NC-ND 4.0\nhttps://creativecommons.org/licenses/by-nc-nd/4.0/\nhttps://opencontent.netflix.com/\n\nالنسخة الأصلية من Netflix Open Content. التطبيق بيتحقق من سلامة الملف قبل حفظه على جهازك.")
+            .setPositiveButton("تمام",null).show();
+    }
+    private void requestFilm(boolean save){
+        if(VideoImport.busy()){toast("استنى لحد ما حفظ الفيديو يخلص.");return;}
+        new AlertDialog.Builder(this).setTitle(save?"تنزيل Meridian؟":"تشغيل Meridian؟")
+            .setMessage("النسخة الأصلية 4K من Netflix Open Content. حجمها حوالي ١٫٣ جيجابايت. استخدم واي فاي لو باقتك محدودة."+
+                    (save?" سيب Plus مفتوح لحد ما التنزيل يخلص.":" المشاهدة من الإنترنت مش هتحفظ نسخة على جهازك."))
+            .setNegativeButton("إلغاء",null).setPositiveButton(save?"ابدأ التنزيل":"شغّل الآن",(d,w)->{
+                if(!OpenFilm.ID.equals(detailId)||VideoImport.busy())return;
+                if(save){
+                    if(player!=null)showMovie(OpenFilm.ID,false);
+                    if(VideoImport.download(this,OpenFilm.ORIGINAL))refreshImport();
+                }else showMovie(OpenFilm.ID,true,true);
+            }).show();
+    }
+    private String sourceLabel(String id){
+        int h=prefs.getInt("open_height_"+id,0);
+        return h==0?"من ملفاتك":"Netflix Open Content  ·  "+h+"p";
     }
     private void downloadHelp(String id){
         new AlertDialog.Builder(this).setTitle("التنزيل من Netflix")
@@ -580,13 +633,17 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         importBox.removeAllViews();importLabel=null;importProgress=null;
         importBox.setBackground(shape(CARD,16,LINE));pad(importBox,15,14);
         if(OfflineFiles.has(this,id)){
-            add(importBox,text("فيديو من ملفاتك  ·  متاح أوفلاين",16,GREEN,true),W,H);gap(importBox,5);
+            add(importBox,text(sourceLabel(id)+"  ·  متاح أوفلاين",16,GREEN,true),W,H);gap(importBox,5);
             LinearLayout row=row();add(row,copy(amount(OfflineFiles.file(this,id).length())),0,H,1);
             add(row,button("حذف النسخة","close",WHITE,0xff30303c,10,14,()->confirmRemoval(id)),131,43);
             add(importBox,row,W,H);
+            if(OpenFilm.ID.equals(id)){
+                gap(importBox,7);
+                add(importBox,copy("تقدر تستبدل النسخة دي بملف من جهازك بعد حذفها من Plus."),W,H);
+            }
             return;
         }
-        add(importBox,text("أوفلاين داخل Plus",18,WHITE,true),W,H);gap(importBox,7);
+        add(importBox,text(OpenFilm.ID.equals(id)?"Netflix Open Content":"أوفلاين داخل Plus",18,WHITE,true),W,H);gap(importBox,7);
         if(VideoImport.importing(id)){
             importLabel=copy("جاري الحفظ…");add(importBox,importLabel,W,H);gap(importBox,8);
             importProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
@@ -597,6 +654,16 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
             renderProgress(VideoImport.current);return;
         }
         VideoImport last=VideoImport.current;
+        if(OpenFilm.ID.equals(id)){
+            boolean failed=last!=null&&last.id.equals(id)&&last.finished&&!last.success&&!last.cancelled;
+            add(importBox,copy(failed?"التنزيل ما اكتملش. راجع الإنترنت والمساحة وجرّب تاني.":"النسخة الأصلية 4K بحجم ١٫٣ جيجابايت. لو عندك ملف أصغر، اختاره من جهازك."),W,H);gap(importBox,11);
+            if(player==null){
+                add(importBox,button("مشاهدة داخل Plus","play",WHITE,ACCENT,12,16,()->requestFilm(false)),W,49);gap(importBox,9);
+            }
+            add(importBox,button("تنزيل 4K  ·  1.3 GB","offline",WHITE,0xff30303c,12,16,()->requestFilm(true)),W,49);gap(importBox,6);
+            add(importBox,button("اختيار فيديو من ملفاتي","plus",MUTED,CLEAR,10,14,()->pickVideo(id)),W,44);
+            return;
+        }
         if(last!=null&&last.id.equals(id)&&last.finished&&!last.success&&!last.cancelled){
             add(importBox,copy("الحفظ ما اكتملش. اتأكد من المساحة واختار ملف فيديو قابل للتشغيل."),W,H);
         }else add(importBox,copy("لو عندك ملف فيديو للعنوان ده، احفظ نسخة هنا وشغّلها من غير إنترنت."),W,H);
@@ -614,7 +681,7 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         if(isDestroyed()||isFinishing())return;
         if(job.id.equals(detailId)){
             if(!job.finished)renderProgress(job);
-            else if(job.success)showMovie(job.id,false);
+            else if(job.success)showMovie(job.id,job.edition!=null&&hasWindowFocus());
             else refreshImport();
         }else if(job.finished){
             if(tab==SHELF&&detail==null)keepPosition();
@@ -636,7 +703,7 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
                 if(!id.equals(detailId)||VideoImport.importing(id))return;
                 releasePlayer();
                 if(OfflineFiles.remove(this,id)){
-                    prefs.edit().remove("video_label_"+id).apply();
+                    prefs.edit().remove("video_label_"+id).remove("open_height_"+id).apply();
                     getSharedPreferences("local_video_resume",MODE_PRIVATE).edit().remove(id).remove(id+".stamp").apply();
                 }else toast("تعذّر حذف النسخة.");
                 showMovie(id,false);
@@ -648,6 +715,19 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         if(VideoImport.busy()){
             String item=VideoImport.current.id;
             rowAction("جاري حفظ "+label(item),"اضغط لمتابعة الحفظ أو إلغائه.","offline",()->showMovie(item,false));line();gap(body,8);
+        }
+        if(!videos.contains(OpenFilm.ID)&&!VideoImport.importing(OpenFilm.ID)){
+            FrameLayout banner=frame();clip(banner,18);
+            put(banner,artwork(OpenFilm.ID),W,W,CENTER);
+            put(banner,gradient(0x08090a11,0x39060910,0xf3080911),W,W,CENTER);
+            LinearLayout bottom=col();pad(bottom,12,10);
+
+            add(bottom,one("فيلم قصير كامل   ·   ١١ د و٥٩ ث",15,WHITE,true),W,25);
+            put(banner,bottom,W,H,Gravity.BOTTOM);
+            act(banner,"Meridian من Netflix Open Content",()->showMovie(OpenFilm.ID,false));
+            add(body,banner,W,178);gap(body,9);
+            add(body,button("مشاهدة وتنزيل Meridian","offline",WHITE,ACCENT,13,16,()->showMovie(OpenFilm.ID,false)),W,49);
+            gap(body,22);
         }
         if(videos.isEmpty()&&!VideoImport.busy()){
             LinearLayout card=col();pad(card,18,18);card.setBackground(shape(CARD,17,LINE));
@@ -662,11 +742,11 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
                 String savedLabel=prefs.getString("video_label_"+id,label(id));
                 LinearLayout movie=row();pad(movie,0,9);
                 if(names.containsKey(id)){
-                    Art art=image("img/"+id+".webp",.5f);clip(art,10);add(movie,art,61,88);
+                    View art=artwork(id);clip(art,10);add(movie,art,61,88);
                 }else add(movie,glyph("offline",GREEN),46,50);
                 gap(movie,13);LinearLayout meta=col();
                 add(meta,one(savedLabel,17,WHITE,true),W,27);gap(meta,7);
-                add(meta,one("من ملفاتك  ·  "+amount(OfflineFiles.file(this,id).length()),14,GREEN,false),W,24);
+                add(meta,one(sourceLabel(id)+"  ·  "+amount(OfflineFiles.file(this,id).length()),14,GREEN,false),W,24);
                 add(movie,meta,0,H,1);
                 add(movie,iconButton("play","تشغيل أوفلاين "+id,WHITE,ACCENT,()->showMovie(id,true)),44,44);
                 act(movie,"فيديو محفوظ "+id+" "+savedLabel,()->showMovie(id,true));
@@ -680,7 +760,7 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
     }
 
     private void openTitle(String id){
-        if(samePage()){showMovie(id,true);return;}
+        if(samePage()||OpenFilm.ID.equals(id)){showMovie(id,true);return;}
         boolean direct=!series.contains(id);
         if(preferTab()){
             hideKeyboard();
@@ -761,6 +841,11 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
             if(selected)strip.post(()->strip.scrollTo(item.getLeft()-dp(8),0));
         }
         add(body,strip,W,44);gap(body,16);
+        LinearLayout discover=row();
+        add(discover,button("أفلام جديدة · ٢٩٩","search",WHITE,PANEL,12,15,()->search(1)),0,46,1);
+        gap(discover,9);
+        add(discover,button("تقرير المشاهدة","arrow",WHITE,PANEL,12,15,()->startActivity(new Intent(this,MovieReport.class))),0,46,1);
+        add(body,discover,W,H);gap(body,12);
         ArrayList<String> ids=lists.ids();
         if(ids.isEmpty()){
             FrameLayout banner=frame();clip(banner,19);
@@ -818,14 +903,14 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
     private void addSaved(String id){
         LinearLayout r=row();pad(r,0,11);
         if(names.containsKey(id)){
-            View img=image("img/"+id+".webp",.5f);clip(img,11);add(r,img,80,113);
+            View img=artwork(id);clip(img,11);add(r,img,80,113);
         }else{
             FrameLayout tile=frame();clip(tile,11);put(tile,glyph("play",RED),30,30,CENTER);add(r,tile,80,113);
         }
         gap(r,13);
         LinearLayout meta=col();TextView name=text(label(id),18,WHITE,true);name.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);add(meta,name,W,H);gap(meta,5);
-        TextView title=one(english.getOrDefault(id,"Netflix")+"  ·  "+year.getOrDefault(id,id),13,MUTED,false);
+        TextView title=one(subtitle(id),13,MUTED,false);
         title.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);add(meta,title,W,21);gap(meta,7);
         boolean watched=lists.seen(id);
         LinearLayout seen=button(watched?"شُفته":"علّم كمُشاهد",watched?"check":"plus",watched?GREEN:WHITE,PANEL,10,14,()->{lists.setSeen(id,!watched);keepPosition();});
@@ -837,7 +922,8 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         add(r,actions,43,H);makePlayable(r,id,"فتح "+label(id));
         add(body,r,W,H);line();
     }
-    private void search(){selecting=true;query="";render();}
+    private void search(){search(0);}
+    private void search(int group){category=group;selecting=true;query="";render();}
     private void finishSearch(){hideKeyboard();selecting=false;query="";render();}
     private FrameLayout saveButton(String id,boolean multi){
         FrameLayout host=frame(),mark=frame();
@@ -855,7 +941,7 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
     }
     private LinearLayout poster(String id,boolean multi){
         LinearLayout tile=col();FrameLayout wrap=frame();clip(wrap,12);
-        put(wrap,image("img/"+id+".webp",.5f),W,W,CENTER);
+        put(wrap,artwork(id),W,W,CENTER);
         put(wrap,gradient(0,0x13000000,0x99000000),W,68,Gravity.BOTTOM);
         put(wrap,saveButton(id,multi),48,48,Gravity.BOTTOM|START);
         FrameLayout play=frame();
@@ -878,6 +964,14 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         EditText q=field("اسم فيلم أو رابط Netflix");q.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2048)});
         q.setText(query);q.setSelection(query.length());q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         q.setOnEditorActionListener((t,action,e)->{hideKeyboard();return true;});add(pane,q,W,52);gap(pane,11);
+        gap(pane,9);
+        LinearLayout groups=row();add(pane,groups,W,42);
+        String[] tags={"الكل","جديد","أفلام","حصريًا"};
+        ArrayList<LinearLayout> tabs=new ArrayList<>();
+        for(int i=0;i<tags.length;i++){
+            if(i>0)gap(groups,6);
+            tabs.add(add(groups,button(tags[i],null,WHITE,PANEL,12,15,()->{}),0,42,1));
+        }
         TextView result=one("",15,MUTED,true);add(pane,result,W,31);
         LinearLayout link=col();add(pane,link,W,H);
         ArrayList<String> hits=new ArrayList<>();
@@ -898,11 +992,24 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
                 add(link,button(samePage()?"افتح في Plus":"تشغيل على Netflix","play",WHITE,ACCENT,13,16,()->openTitle(exact)),W,51);
                 gap(link,9);add(link,button("سمّي العنوان واحفظه","plus",WHITE,PANEL,13,16,()->addToList(exact)),W,51);
             }else{
-                for(String id:names.keySet())if(exact!=null?exact.equals(id):keywords.get(id).contains(needle))hits.add(id);
+                Set<String> subset=category==1?fresh:category==2?movies:category==3?exclusive:names.keySet();
+                if(exact!=null)hits.add(exact);
+                else for(String id:subset)if(keywords.get(id).contains(needle))hits.add(id);
                 result.setText(hits.isEmpty()?"جرّب اسم تاني أو الصق رابط العنوان.":hits.size()+" عنوان  ·  الغلاف للفتح و + للحفظ");
             }
             adapter.notifyDataSetChanged();grid.setSelection(0);
         };
+        Runnable highlight=()->{
+            for(int i=0;i<tabs.size();i++){
+                LinearLayout item=tabs.get(i);item.setSelected(category==i);
+                item.setBackground(shape(category==i?0xff501627:PANEL,12,category==i?RED:LINE));
+            }
+        };
+        for(int i=0;i<tabs.size();i++){
+            final int k=i;
+            tabs.get(i).setOnClickListener(v->{category=k;highlight.run();filter.run();hideKeyboard();});
+        }
+        highlight.run();
         q.addTextChangedListener(new TextWatcher(){
             public void afterTextChanged(Editable v){}
             public void beforeTextChanged(CharSequence v,int i,int n,int m){}

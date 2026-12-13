@@ -20,7 +20,8 @@ final class VideoImport {
     volatile long done,total=-1;
     boolean finished,success;
     private long last;
-    private VideoImport(String id){this.id=id;}
+    final OpenFilm edition;
+    private VideoImport(String id,OpenFilm edition){this.id=id;this.edition=edition;}
 
     static void attach(Listener target){screen=new WeakReference<>(target);}
     static void detach(Listener target){if(screen.get()==target)screen.clear();}
@@ -30,9 +31,16 @@ final class VideoImport {
     static boolean begin(Context context,String id,Uri uri,String label){
         if(busy()||uri==null||!"content".equals(uri.getScheme())||!id.matches("[0-9]{6,11}"))return false;
         Context app=context.getApplicationContext();
-        VideoImport job=new VideoImport(id);
+        VideoImport job=new VideoImport(id,null);
         current=job;
         new Thread(()->job.copy(app,uri,label),"PlusOfflineCopy").start();
+        return true;
+    }
+    static boolean download(Context context,OpenFilm film){
+        if(busy()||film==null||OfflineFiles.has(context,OpenFilm.ID))return false;
+        Context app=context.getApplicationContext();
+        VideoImport job=new VideoImport(OpenFilm.ID,film);current=job;
+        new Thread(()->job.copy(app,null,"Meridian"),"PlusOpenFilm").start();
         return true;
     }
     private void notifyScreen(){
@@ -42,15 +50,18 @@ final class VideoImport {
     private void copy(Context app,Uri source,String title){
         boolean ok=false;
         try{
-            OfflineFiles.save(app,id,source,(bytes,length)->{
+            OfflineFiles.Progress progress=(bytes,length)->{
                 done=bytes;total=length;
                 long time=SystemClock.elapsedRealtime();
                 if(time-last>180){last=time;ui.post(this::notifyScreen);}
                 return !cancelled;
-            });
-            app.getSharedPreferences("local_plus",Context.MODE_PRIVATE).edit().putString("video_label_"+id,title).apply();
+            };
+            if(edition==null)OfflineFiles.save(app,id,source,progress);
+            else OfflineFiles.stage(app,id,edition.download(),edition.length,progress,OfflineFiles::validateVideo);
+            app.getSharedPreferences("local_plus",Context.MODE_PRIVATE).edit()
+                .putString("video_label_"+id,title).putInt("open_height_"+id,edition==null?0:edition.height).apply();
             ok=true;
-        }catch(InterruptedIOException stopped){cancelled=true;}
+        }catch(InterruptedIOException stopped){/* Cancel is explicit. A socket timeout should offer retry. */}
         catch(IOException|RuntimeException invalid){/* The view provides a retry button without exposing document URIs. */}
         final boolean saved=ok;
         ui.post(()->{finished=true;success=saved;notifyScreen();});

@@ -23,7 +23,7 @@ cd "$WORK"
 
 # Use only the committed ZIP for artwork, even when an old extracted tree exists locally.
 cp -R "$ROOT/assets/fonts" assets/
-cp "$ROOT/assets/titles.tsv" assets/
+cp "$ROOT/assets/"{titles.tsv,collections.tsv,report.tsv} assets/
 python3 - "$ROOT/artwork.zip" <<'PY'
 from pathlib import Path
 import hashlib, re, stat, sys, zipfile

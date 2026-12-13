@@ -1,10 +1,10 @@
 {
   "package": "com.minaflix.updatable",
-  "versionCode": 130,
-  "versionName": "1.3.0",
-  "size": 10004183,
-  "sha256": "7e9ec1d343d86094884ba1475078e67c25c845b28cdf91f68cac2d6c24e2f102",
+  "versionCode": 140,
+  "versionName": "1.4.0",
+  "size": 10205018,
+  "sha256": "e5d6699eb62c2e705ad2b53c9461ce19ec8c188bb0181b99f3fefa3ce523490b",
   "certSha256": "dc7d3f8090934bb189e785f7c224152da804bded0571bac3dfeecae54fe2e8f4",
-  "notes": "صفحة الفيلم داخل Plus من غير تحويل تلقائي، ومشغّل أوفلاين لملفاتك الشخصية. تنزيلات الاشتراك تفضل في تطبيق Netflix.",
-  "signature": "EtauhDawmt3tmLRIP7CtqZ+5+vacjwWNslqGeJ19XE8Vzz3Av3xCqVkD0OlTtW7htENpevcPG8uRXVmDj7HkI49R4so/fLfUz5hMyVK/BsQqCzJp/wP3Ho0j3lNZ4trkOIpAzNS+2/T0b6fq9jygTkpnEYCtApFqfFlZWAMdf70Y7fePncviqeVUZnm7YcvZqyzIkLIMZVsdA0jcijNM7tYthd7+q56huuP0VNFbSN1MgVYGZDadKw4h0W7Uk8MD3mC99z1AcqGAt7kACuhO9zZF0KitwXbJfq1nV6NVFfiXNHZv58ENlQ37/8RWCqb77UdzI9c+DnIFLYPtL/DzX7MS3XuUWrLGtlj0KDYWSXoxnOgF1fWG76fnOpzGgASih9OVi/V94zd4xnjlWvAoZ1r1p4Y4wXc/MC4eyFa+QXu/pLr2SltQyqtESq2jMKoQ8afV6H7XFKRaz/cLCAopYhSal+SDbgb3Ey41Awrt6GuFYuHxEDC2PqK0PJ5EQo4S"
+  "notes": "٢٩٩ فيلم جديد في البحث، وتقرير مشاهدة فيه ٩١٧٧ سجل. شاهد الفيلم القصير Meridian أو نزّله من Netflix Open Content. أفلام الاشتراك بتفتح على Netflix.",
+  "signature": "h6sMzZhvijGxwXlgAiIt9T3nOG56AuPZ6+9InCM2phLUMD73kC6pY6yjxtvuZ1pU9MFD6Dw8eA0EIvZNijqtIk1dJElwneM2+ongwmSL6fX3oWiT4owseM+q8ySrKL8KpltLCLcwkZhRbz22O+PugsFSUjzAnskuNGoJtLcuqY9odnDFdjIMdoR6a0IN6iGJGkk7xOCYpoMjrVtAR9b09pzQbT68VGVndWd3x9yy/YXTHiRz3Roop2AV+pV4jjdClhtRpskOHV8fV+c34PODYFSLyjEGTga1PzMLSsRrSTj/Wt1C/CzscNThqbF3MCgNlDoTs+yEUbBIsO0xtslNzqARMrejkIczZsrEFQZdezmV/QFAMeGu3hofXp5dy/3ps5wWvjktpuqcUVUarDqSaE04IGrdE3XBv3txSy8d6U2Zs3MSWJeW6T+ctFvuyHpERW5yqYYJUqffIaB2wovYJYtHLmuJhpfurUR1UBbAZWhxoVENdnuipfWMuuOGlZ+p"
 }

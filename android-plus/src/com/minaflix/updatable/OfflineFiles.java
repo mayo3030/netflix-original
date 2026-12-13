@@ -171,7 +171,7 @@ public final class OfflineFiles {
         }
     }
 
-    private static void validateVideo(File staged) throws IOException {
+    static void validateVideo(File staged) throws IOException {
         // Use file descriptors only. No provider-supplied path or URL is passed to a player.
         try (FileInputStream local = new FileInputStream(staged)) {
             MediaExtractor extractor = new MediaExtractor();
