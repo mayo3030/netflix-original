@@ -26,7 +26,10 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
 
     private final Set<String> movies=new LinkedHashSet<>(),fresh=new LinkedHashSet<>(),exclusive=new LinkedHashSet<>();
     private int category;
-    private boolean selecting,unseenOnly;
+    private boolean selecting,unseenOnly,inspectPicker,awaitingOverlay;
+    private final Runnable overlayObserver=()->{
+        if(!isDestroyed()&&!isFinishing()&&this.tab==2&&this.detail==null)keepPosition();
+    };
     private String query="";
     private SharedPreferences prefs;
     private static final int PICK_VIDEO=2202;
@@ -103,6 +106,10 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         bar=add(wide,row(),W,66);bar.setBackgroundColor(0xff101018);
         setContentView(root);
         if(state!=null){category=clamp(0,state.getInt("category",0),3);tab=state.getInt("tab",0);selecting=state.getBoolean("selecting");query=state.getString("query","");unseenOnly=state.getBoolean("unseen");}
+        if(state!=null){
+            awaitingOverlay=state.getBoolean("awaitingOverlay");
+            inspectPicker=selecting&&state.getBoolean("inspectPicker");
+        }
         installed=PackageArchive.version(this);
         render();
         if(state==null)receive(getIntent());
@@ -118,6 +125,12 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
     @Override protected void onResume(){
         super.onResume();
         VideoImport.attach(this);
+        PlusOverlay.observe(overlayObserver);
+        if(awaitingOverlay){
+            awaitingOverlay=false;
+            if(PlusOverlay.allowed(this))startBubble();
+            else toast("الزر مقفول. تقدر تفعّله في أي وقت من تبويب التطبيق.");
+        }
         String v=PackageArchive.version(this);
         if(detail!=null){
             installed=v;
@@ -143,13 +156,28 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         prefs.unregisterOnSharedPreferenceChangeListener(noteChanged);
         timer.removeCallbacks(pulse);super.onDestroy();
     }
-    @Override protected void onPause(){VideoImport.detach(this);if(player!=null)player.pause();timer.removeCallbacks(pulse);super.onPause();}
+    @Override protected void onPause(){PlusOverlay.forget(overlayObserver);VideoImport.detach(this);if(player!=null)player.pause();timer.removeCallbacks(pulse);super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("category",category);b.putBoolean("selecting",selecting);b.putString("query",query);b.putBoolean("unseen",unseenOnly);
+        b.putBoolean("awaitingOverlay",awaitingOverlay);b.putBoolean("inspectPicker",inspectPicker);
         b.putString("pending_document",pickingId);b.putString("detail",detailId);b.putBoolean("expanded",expanded);}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);receive(i);}
     @Override public void onBackPressed(){if(expanded){togglePlayer();}else if(detail!=null){leaveMovie();}else if(selecting){finishSearch();}else if(tab!=0){tab=0;render();}else super.onBackPressed();}
     private void receive(Intent i){
-        if(i==null||!Intent.ACTION_SEND.equals(i.getAction()))return;
+        if(i==null)return;
+        String action=i.getAction();
+        if(action!=null&&action.startsWith(PlusOverlay.PREFIX)){
+            // The launcher is exported. These shortcuts only navigate; never start the service.
+            String page=action.substring(PlusOverlay.PREFIX.length());
+            if(!Arrays.asList("timer","lists","search","downloads","controls").contains(page))return;
+            setIntent(new Intent(this,MainActivity.class));
+            tab=page.equals("timer")?1:page.equals("downloads")?SHELF:page.equals("controls")?2:0;
+            selecting=inspectPicker=page.equals("search");
+            category=0;query="";unseenOnly=false;hideKeyboard();render();
+            if(page.equals("downloads"))downloadGuide();
+            return;
+        }
+        if(!Intent.ACTION_SEND.equals(action))return;
+        inspectPicker=false;
         CharSequence content;
         try{content=i.getCharSequenceExtra(Intent.EXTRA_TEXT);}catch(RuntimeException ex){content=null;}
         String id=content==null||content.length()>8192?null:Routes.sharedId(content.toString());
@@ -306,6 +334,41 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         gap(info,10);
         add(info,button("بيانات العنوان وفحص التشغيل","info",WHITE,PANEL,12,15,()->playbackCheck(id)),W,48);
     }
+    private void downloadGuide(){
+        new AlertDialog.Builder(this).setTitle("تنزيلات Netflix")
+            .setMessage("افتح Netflix واضغط «التنزيلات» على نفس الموبايل. لو عايز تنزّل فيلم، افتح صفحته في Netflix واضغط سهم التنزيل لو متاح.")
+            .setPositiveButton(installed==null?"Netflix على Google Play":"افتح Netflix",(d,w)->netflix())
+            .setNegativeButton("رجوع",null).show();
+    }
+    private void overlayOptions(){
+        if(PlusOverlay.active()){
+            AlertDialog.Builder menu=new AlertDialog.Builder(this).setTitle("زر Plus العائم")
+                .setMessage("اسحب الزر عشان تغيّر مكانه. لو قفلت الزر، مؤقت النوم هيفضل شغّال لحد معاده.")
+                .setPositiveButton("إيقاف الزر",(d,w)->stopService(new Intent(this,PlusOverlay.class)))
+                .setNegativeButton("رجوع",null);
+            if(installed!=null)menu.setNeutralButton("افتح Netflix",(d,w)->netflix());
+            menu.show();return;
+        }
+        boolean granted=PlusOverlay.allowed(this);
+        String message="اسحب الزر على طرف الشاشة واضغط عليه للقوائم والمؤقت. الزر ممكن يظهر فوق تطبيقات تانية لحد ما تقفله أو تطفّي الشاشة. بعض الشاشات بتخفيه. Plus ما بيقراش محتوى الشاشة.";
+        if(!granted)message+="\n\nمن «الظهور فوق التطبيقات الأخرى» اختار MinaFlix Plus وفعّل السماح. ارجع هنا عشان الزر يشتغل.";
+        new AlertDialog.Builder(this).setTitle("زر Plus العائم").setMessage(message)
+            .setPositiveButton(granted?"تشغيل الزر":"فتح الإعدادات",(d,w)->{
+                if(PlusOverlay.allowed(this)){startBubble();return;}
+                awaitingOverlay=true;
+                if(!send(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())))
+                        &&!send(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))){
+                    awaitingOverlay=false;
+                    toast("افتح إعدادات أندرويد واسمح بالظهور فوق التطبيقات الأخرى من الوصول الخاص.");
+                }
+            }).setNegativeButton("إلغاء",null).show();
+    }
+    private void startBubble(){
+        if(!PlusOverlay.allowed(this)||PlusOverlay.active())return;
+        try{
+            if(startForegroundService(new Intent(this,PlusOverlay.class))==null)toast("تعذّر تشغيل الزر العائم.");
+        }catch(RuntimeException denied){toast("تعذّر تشغيل الزر. راجع إذن الظهور وجرّب تاني.");}
+    }
     private void archive(){
         add(body,text("تحديث التطبيق",26,WHITE,true),W,H);gap(body,10);
         String build="";
@@ -314,6 +377,12 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         add(body,button("التحقق من التحديثات","refresh",WHITE,ACCENT,13,17,this::updates),W,51);gap(body,11);
         add(body,copy("هنراجع آخر إصدار موقّع على GitHub. قوائمك بتفضل على الجهاز بعد التحديث."),W,H);
         gap(body,14);line();
+        rowAction("زر Plus العائم",PlusOverlay.active()?"شغّال  ·  اضغط هنا لإيقافه":"افتح القوائم والمؤقت فوق Netflix.","plus",this::overlayOptions);
+        if(PlusOverlay.active()&&installed!=null){
+            add(body,button("افتح Netflix","arrow",WHITE,PANEL,12,16,this::netflix),W,48);
+            gap(body,12);
+        }
+        line();
         rowAction("فحص التشغيل","اعرف دعم Widevine وجودات الفيديو على جهازك.","settings",()->playbackCheck(null));
         line();gap(body,22);
         add(body,text("فتح الأفلام",21,WHITE,true),W,H);gap(body,13);
@@ -937,8 +1006,8 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         add(body,r,W,H);line();
     }
     private void search(){search(0);}
-    private void search(int group){category=group;selecting=true;query="";render();}
-    private void finishSearch(){hideKeyboard();selecting=false;query="";render();}
+    private void search(int group){inspectPicker=false;category=group;selecting=true;query="";render();}
+    private void finishSearch(){hideKeyboard();inspectPicker=false;selecting=false;query="";render();}
     private FrameLayout saveButton(String id,boolean multi){
         FrameLayout host=frame(),mark=frame();
         boolean saved=lists.contains(id);
@@ -959,16 +1028,17 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         put(wrap,gradient(0,0x13000000,0x99000000),W,68,Gravity.BOTTOM);
         put(wrap,saveButton(id,multi),48,48,Gravity.BOTTOM|START);
         FrameLayout play=frame();
-        put(play,glyph("play",WHITE),20,20,CENTER);
+        put(play,glyph(multi&&inspectPicker?"info":"play",WHITE),20,20,CENTER);
         put(wrap,play,39,48,Gravity.BOTTOM|Gravity.END);
         add(tile,wrap,W,clamp(119,(int)((Math.min(546,screen())-52)*.46f),226));
         TextView t=one(label(id),14,WHITE,true);t.setGravity(CENTER);add(tile,t,W,32);
-        makePlayable(tile,id,"شاهد "+id+" "+label(id));
+        if(multi&&inspectPicker)act(tile,"بيانات "+id+" "+label(id),()->{hideKeyboard();playbackCheck(id);});
+        else makePlayable(tile,id,"شاهد "+id+" "+label(id));
         return tile;
     }
     private BaseAdapter adapter;
     private TextView pickerCount;
-    private void refreshCount(){pickerCount.setText(lists.active()+"  ·  "+lists.ids().size()+" محفوظ");}
+    private void refreshCount(){pickerCount.setText(inspectPicker?"بيانات الفيلم":lists.active()+"  ·  "+lists.ids().size()+" محفوظ");}
     private void picker(){
         stage.removeAllViews();LinearLayout pane=col();pad(pane,16,9,16,0);put(stage,pane,W,W,Gravity.TOP);
         LinearLayout head=row();
@@ -1002,6 +1072,10 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
             hits.clear();link.removeAllViews();
             String exact=Routes.sharedId(query),needle=Routes.normalize(query);
             if(exact!=null&&!names.containsKey(exact)){
+                if(inspectPicker){
+                    result.setText("العنوان مش موجود في الفهرس. جرّب اسم تاني.");
+                    adapter.notifyDataSetChanged();return;
+                }
                 result.setText("عنوان على Netflix برقم "+exact);
                 add(link,button(samePage()?"افتح في Plus":"تشغيل على Netflix","play",WHITE,ACCENT,13,16,()->openTitle(exact)),W,51);
                 gap(link,9);add(link,button("سمّي العنوان واحفظه","plus",WHITE,PANEL,13,16,()->addToList(exact)),W,51);
@@ -1009,7 +1083,7 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
                 Set<String> subset=category==1?fresh:category==2?movies:category==3?exclusive:names.keySet();
                 if(exact!=null)hits.add(exact);
                 else for(String id:subset)if(keywords.get(id).contains(needle))hits.add(id);
-                result.setText(hits.isEmpty()?"جرّب اسم تاني أو الصق رابط العنوان.":hits.size()+" عنوان  ·  الغلاف للفتح و + للحفظ");
+                result.setText(hits.isEmpty()?"جرّب اسم تاني أو الصق رابط العنوان.":inspectPicker?"اختار الغلاف لعرض بيانات العنوان":hits.size()+" عنوان  ·  الغلاف للفتح و + للحفظ");
             }
             adapter.notifyDataSetChanged();grid.setSelection(0);
         };

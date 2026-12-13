@@ -1,9 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-  package="com.minaflix.updatable" android:versionCode="141" android:versionName="1.4.1">
+  package="com.minaflix.updatable" android:versionCode="150" android:versionName="1.5.0">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
   <queries>
     <package android:name="com.netflix.mediaclient"/>
     <intent><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https"/></intent>
@@ -27,6 +30,11 @@
     <activity android:name=".UpdateActivity" android:exported="false" />
     <provider android:name=".UpdateFile" android:authorities="com.minaflix.updatable.install"
         android:exported="false" android:grantUriPermissions="true"/>
+    <service android:name=".PlusOverlay" android:exported="false" android:stopWithTask="true"
+        android:foregroundServiceType="specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+          android:value="User-started movable shortcut for watchlists and sleep timer controls while watching video. Ends on dismissal or screen off."/>
+    </service>
     <receiver android:name=".SleepTimer" android:exported="false"/>
     <service android:name=".SleepTile" android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
       android:label="مؤقت مينا" android:icon="@drawable/timer">

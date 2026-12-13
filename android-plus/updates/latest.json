@@ -1,10 +1,10 @@
 {
   "package": "com.minaflix.updatable",
-  "versionCode": 141,
-  "versionName": "1.4.1",
-  "size": 10209114,
-  "sha256": "4bbef770e3be77df4dccac69c6530b89bb2046248f9eeebb844363b3464dff72",
+  "versionCode": 150,
+  "versionName": "1.5.0",
+  "size": 10221402,
+  "sha256": "3dffbbfc498a69746f85444c2ba7559824d766fb7acdcf6bdca6b92631111933",
   "certSha256": "dc7d3f8090934bb189e785f7c224152da804bded0571bac3dfeecae54fe2e8f4",
-  "notes": "فحص دعم Widevine وإمكانيات تشغيل الفيديو من تبويب التطبيق. تقدر تنسخ تقرير الفحص وبيانات العنوان العامة من صفحة الفيلم. تنزيلات الاشتراك بتفضل داخل Netflix.",
-  "signature": "dhDHtaYB5Vx+G9RykZij0DVttS/WzjS3+KrSQ3S+1YigHN17FIFk7xRCIyyhQ87XtO6RPSJ9LWzMDnqWhqezZvQjJz3p+B9JAuOghXou7V6EHYlSZ31IXHuCLYLVbOw6P9+dREK2UEknJMqvfxYPwasVp3iSFp+fyFLDIyZ3EiLoDZkh99rZ1WYHDAOBg8J24WemEvRr5dPSHSUVxfdMvziarEgtldYJuJ7qFAdpifKsx0j5hzHm+4jIjVfW/2iZ566cB+zCvriJVf+dqBXuaq7+SJICEXSt35ZnQ6UdYr7BjQbBqDVTkBSmDSa8rTvUMUHcFdmWzoBd18DeLXrnW6M+Z9KTycm3hoKQ0/CUPoVuoJ9dOH8InXXF8goFZe1L4eabdo4l7TCXNCjSilQ++Y68q7uuwkrJVvRuJCTvnB7NjSUJAEM22U3ma2vi9aJWaqJ5F3KLW+Or3YCj7KXAmG1TfY5BtsY8PM7jCvTdydMk6gmkVrh8Dzh2zYsBhMxb"
+  "notes": "زر Plus العائم من تبويب التطبيق. حرّكه وافتح قوائمك وفحص التشغيل، واضبط مؤقت النوم فوق الفيديو. اختياري ويحتاج إذن الظهور فوق التطبيقات. بيتوقف عند إطفاء الشاشة.",
+  "signature": "rJgrRh9bYeWL7F/UYZO9Tbn4n8y/7EtyP1hOVDbXPhQKBMD+kxmZHCrRHUnZxvJCa+cA0tTQAvtmxq0NChgY/2O79FY21O736vylwcTI8yCRXswFW32E1UM1kjBOK5NakWLwSoWh/wILwfF035BXGM2jE4xFv+/fADKQsP0sgEPIlFrI3Ivlho2/PBZqEo7PARguXwBaUnEfaZwHAvn1waWUqpzUjCM/BPARV27AYoIDEYEvLv3OS8CfWW4rzHK8pbfIm1AhFSbzYXOFDa0Fja2whx27/lyK7nBffyks94yZc+PFappYtn2sV+iTnCIVKScLIO0Zh0dOYreyNoWLyRM4WuLewPjgRz0Prucb7pdfMEAc2KPtAIm1Pzu1hN3PhfRa+evo8OEHe0CSDNjkkI7bfRK2TzNYP6BPxa6QPJdXztE5rcTTijkDad5PRZ1YzlN+CD8ncfux0Vbu5wwOgLTrSmcyIyosYZ0M/tZlRzagNrRJJGl0lc1uUDXnkYKJ"
 }
