@@ -1,10 +1,10 @@
 {
   "package": "com.minaflix.updatable",
-  "versionCode": 140,
-  "versionName": "1.4.0",
-  "size": 10205018,
-  "sha256": "e5d6699eb62c2e705ad2b53c9461ce19ec8c188bb0181b99f3fefa3ce523490b",
+  "versionCode": 141,
+  "versionName": "1.4.1",
+  "size": 10209114,
+  "sha256": "4bbef770e3be77df4dccac69c6530b89bb2046248f9eeebb844363b3464dff72",
   "certSha256": "dc7d3f8090934bb189e785f7c224152da804bded0571bac3dfeecae54fe2e8f4",
-  "notes": "٢٩٩ فيلم جديد في البحث، وتقرير مشاهدة فيه ٩١٧٧ سجل. شاهد الفيلم القصير Meridian أو نزّله من Netflix Open Content. أفلام الاشتراك بتفتح على Netflix.",
-  "signature": "h6sMzZhvijGxwXlgAiIt9T3nOG56AuPZ6+9InCM2phLUMD73kC6pY6yjxtvuZ1pU9MFD6Dw8eA0EIvZNijqtIk1dJElwneM2+ongwmSL6fX3oWiT4owseM+q8ySrKL8KpltLCLcwkZhRbz22O+PugsFSUjzAnskuNGoJtLcuqY9odnDFdjIMdoR6a0IN6iGJGkk7xOCYpoMjrVtAR9b09pzQbT68VGVndWd3x9yy/YXTHiRz3Roop2AV+pV4jjdClhtRpskOHV8fV+c34PODYFSLyjEGTga1PzMLSsRrSTj/Wt1C/CzscNThqbF3MCgNlDoTs+yEUbBIsO0xtslNzqARMrejkIczZsrEFQZdezmV/QFAMeGu3hofXp5dy/3ps5wWvjktpuqcUVUarDqSaE04IGrdE3XBv3txSy8d6U2Zs3MSWJeW6T+ctFvuyHpERW5yqYYJUqffIaB2wovYJYtHLmuJhpfurUR1UBbAZWhxoVENdnuipfWMuuOGlZ+p"
+  "notes": "فحص دعم Widevine وإمكانيات تشغيل الفيديو من تبويب التطبيق. تقدر تنسخ تقرير الفحص وبيانات العنوان العامة من صفحة الفيلم. تنزيلات الاشتراك بتفضل داخل Netflix.",
+  "signature": "dhDHtaYB5Vx+G9RykZij0DVttS/WzjS3+KrSQ3S+1YigHN17FIFk7xRCIyyhQ87XtO6RPSJ9LWzMDnqWhqezZvQjJz3p+B9JAuOghXou7V6EHYlSZ31IXHuCLYLVbOw6P9+dREK2UEknJMqvfxYPwasVp3iSFp+fyFLDIyZ3EiLoDZkh99rZ1WYHDAOBg8J24WemEvRr5dPSHSUVxfdMvziarEgtldYJuJ7qFAdpifKsx0j5hzHm+4jIjVfW/2iZ566cB+zCvriJVf+dqBXuaq7+SJICEXSt35ZnQ6UdYr7BjQbBqDVTkBSmDSa8rTvUMUHcFdmWzoBd18DeLXrnW6M+Z9KTycm3hoKQ0/CUPoVuoJ9dOH8InXXF8goFZe1L4eabdo4l7TCXNCjSilQ++Y68q7uuwkrJVvRuJCTvnB7NjSUJAEM22U3ma2vi9aJWaqJ5F3KLW+Or3YCj7KXAmG1TfY5BtsY8PM7jCvTdydMk6gmkVrh8Dzh2zYsBhMxb"
 }

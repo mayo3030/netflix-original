@@ -296,6 +296,16 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
             .setPositiveButton("تمام",null).show();
     }
     private void updates(){startActivity(new Intent(this,UpdateActivity.class));}
+    private void playbackCheck(String id){
+        Intent check=new Intent(this,PlaybackCheck.class);
+        if(id!=null)check.putExtra("titleId",id);
+        startActivity(check);
+    }
+    private void inspectTitle(LinearLayout info,String id){
+        if(!names.containsKey(id))return;
+        gap(info,10);
+        add(info,button("بيانات العنوان وفحص التشغيل","info",WHITE,PANEL,12,15,()->playbackCheck(id)),W,48);
+    }
     private void archive(){
         add(body,text("تحديث التطبيق",26,WHITE,true),W,H);gap(body,10);
         String build="";
@@ -303,7 +313,9 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         add(body,copy("MinaFlix Plus  ·  "+build),W,H);gap(body,13);
         add(body,button("التحقق من التحديثات","refresh",WHITE,ACCENT,13,17,this::updates),W,51);gap(body,11);
         add(body,copy("هنراجع آخر إصدار موقّع على GitHub. قوائمك بتفضل على الجهاز بعد التحديث."),W,H);
-        gap(body,18);line();gap(body,22);
+        gap(body,14);line();
+        rowAction("فحص التشغيل","اعرف دعم Widevine وجودات الفيديو على جهازك.","settings",()->playbackCheck(null));
+        line();gap(body,22);
         add(body,text("فتح الأفلام",21,WHITE,true),W,H);gap(body,13);
         int chosen=samePage()?0:(preferTab()?2:1);
         LinearLayout modes=row();
@@ -583,6 +595,7 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
             add(info,importBox,W,H);gap(info,14);
             add(info,copy("فيلم قصير من مكتبة Netflix المفتوحة. الحفظ هنا بيحتاج إنترنت مرة واحدة. تقدر تشغّله بعد كده من «أوفلاين»."),W,H);gap(info,11);
             add(info,button("عن الفيلم والترخيص","info",WHITE,PANEL,12,15,this::credit),W,46);
+            inspectTitle(info,id);
             refreshImport();return;
         }
         if(saved){add(info,importBox,W,H);gap(info,16);}
@@ -594,6 +607,7 @@ public final class MainActivity extends Kit implements VideoImport.Listener {
         gap(info,10);
         add(info,copy("تنزيلات الاشتراك بتتفتح من تطبيق Netflix، حسب إتاحة العنوان."),W,H);
         if(!saved){gap(info,16);add(info,importBox,W,H);}
+        inspectTitle(info,id);
         gap(info,12);
         add(info,button("صورة في صورة","pip",MUTED,CLEAR,10,15,this::floatingHelp),W,44);
         refreshImport();
